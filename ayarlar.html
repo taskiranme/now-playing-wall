@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Now Playing Wall · Ayarlar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c0b0a;color:#f5f1e8;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:620px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;margin:0 0 4px}
+.sub{color:#9a958c;margin:0 0 24px;font-size:14px}
+.card{background:#17161a;border-radius:14px;padding:20px;margin-bottom:16px}
+.card h2{font-size:17px;margin:0 0 12px}
+label{display:block;font-size:14px;color:#c9c4ba;margin:14px 0 6px}
+label:first-child{margin-top:0}
+input[type=text],input[type=number],input[type=password],select{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #33313a;background:#0f0e12;color:#fff;font:inherit}
+input[type=number]{width:90px}
+.row input[type=number]{width:72px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row select{flex:1;min-width:0}
+.row .sec{display:flex;align-items:center;gap:6px;color:#9a958c;font-size:14px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:15px}
+.chk input{width:20px;height:20px;margin-top:2px;flex:none}
+button{padding:11px 16px;border-radius:9px;border:0;font:600 15px system-ui,sans-serif;cursor:pointer;background:#2a2930;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:#ff5a1f}
+button.icon{padding:9px 11px;font-size:14px}
+button.link{background:none;color:#9a958c;padding:4px 0;text-decoration:underline;font-weight:400;font-size:13px}
+.bar{position:sticky;bottom:0;background:linear-gradient(transparent,#0c0b0a 30%);padding:24px 0 10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#msg{font-size:14px}
+.ok{color:#7bd88f}.err{color:#ff7b6b}.dim{color:#9a958c}
+ol{padding-left:20px;margin:8px 0}
+ol li{margin:6px 0}
+a{color:#ffa37f}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ayarlar</h1>
+  <p class="sub">Burada kaydettiğin ayarlar 1-2 dakika içinde televizyona kendiliğinden yansır.</p>
+
+  <!-- First-time setup: GitHub key -->
+  <section class="card hide" id="setup">
+    <h2>İlk kurulum: kaydetme anahtarı</h2>
+    <p class="dim" style="margin-top:0">Ayarları kaydetmek için bu cihaza bir kez GitHub anahtarı tanıtman gerekiyor. Anahtar sadece bu cihazda saklanır. Anahtarı olmayan biri sayfayı açsa bile hiçbir şeyi değiştiremez.</p>
+    <ol>
+      <li><a id="tok-link" target="_blank" rel="noopener">Bu linke tıkla</a> ve GitHub'a giriş yap.</li>
+      <li><b>Expiration</b> alanından <b>No expiration</b> seç (ya da 1 yıl).</li>
+      <li><b>Repository access</b> bölümünde <b>Only select repositories</b> seç ve <b>now-playing-wall</b>'ı işaretle.</li>
+      <li><b>Permissions</b> altında <b>Contents</b> iznini <b>Read and write</b> yap.</li>
+      <li>En alttaki <b>Generate token</b>'a bas, çıkan <code>github_pat_...</code> ile başlayan kodu kopyala.</li>
+    </ol>
+    <label for="tok">Kodu buraya yapıştır</label>
+    <input type="password" id="tok" placeholder="github_pat_..." autocomplete="off">
+    <div style="margin-top:12px"><button class="primary" id="tok-save">Bağla</button> <span id="tok-msg"></span></div>
+  </section>
+
+  <!-- Editor -->
+  <div id="editor" class="hide">
+    <section class="card">
+      <h2>Ekran döngüsü</h2>
+      <p class="dim" style="margin:0 0 12px;font-size:14px">Şarkı çalarken bu bloklar sırayla döner. Klip ya da söz bulunamazsa o blok atlanır.</p>
+      <div id="seq"></div>
+      <button id="add">+ Blok ekle</button>
+    </section>
+
+    <section class="card">
+      <h2>Sıradaki şarkı</h2>
+      <label for="lead">"Sıradaki şarkı" ekranı, şarkının bitmesine kaç saniye kala çıksın? (0 = hiç çıkmasın)</label>
+      <input type="number" id="lead" min="0" max="60">
+      <div class="chk"><input type="checkbox" id="nextbar"><span>Altta sürekli "sıradaki" bandı görünsün</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Genel</h2>
+      <label for="venue">Mekan adı</label>
+      <input type="text" id="venue">
+      <label for="lang">Dil</label>
+      <select id="lang"><option value="tr">Türkçe</option><option value="en">English</option></select>
+      <label for="orient">Ekran yönü</label>
+      <select id="orient">
+        <option value="portrait">Dikey (televizyon zaten dikey)</option>
+        <option value="cw">Yatay çıkış, 90° saat yönünde çevir</option>
+        <option value="ccw">Yatay çıkış, 90° saat yönü tersine çevir</option>
+      </select>
+      <div class="chk"><input type="checkbox" id="sync"><span>Klibi şarkının o anki saniyesinden oynat</span></div>
+    </section>
+
+    <div class="bar">
+      <button class="primary" id="save">Kaydet</button>
+      <span id="msg"></span>
+    </div>
+    <p><button class="link" id="forget">Bu cihazdaki anahtarı sil</button></p>
+  </div>
+</main>
+
+<script>
+var OWNER = 'taskiranme', REPO = 'now-playing-wall', PATH = 'config.json', BRANCH = 'main';
+var API = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH;
+var TYPES = {clip:'Klip', lyrics:'Şarkı sözü', cover:'Albüm kapağı'};
+var KEY = 'npw:ghToken';
+var $ = function(id){ return document.getElementById(id); };
+var sha = null, current = {};
+
+$('tok-link').href = 'https://github.com/settings/personal-access-tokens/new?name=' +
+  encodeURIComponent('Now Playing Wall ayarlar') + '&description=' +
+  encodeURIComponent('ayarlar.html sayfasinin config.json kaydetmesi icin') + '&contents=write';
+
+function token(){ try { return localStorage.getItem(KEY); } catch(e){ return null; } }
+function say(el, text, cls){ el.textContent = text; el.className = cls || ''; }
+
+function b64decode(s){ return decodeURIComponent(escape(atob(s.replace(/\n/g,'')))); }
+function b64encode(s){ return btoa(unescape(encodeURIComponent(s))); }
+
+function gh(method, body){
+  return fetch(API + (method === 'GET' ? '?ref=' + BRANCH + '&ts=' + Date.now() : ''), {
+    method: method, cache: 'no-store',
+    headers: {'Authorization': 'Bearer ' + token(), 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(j){
+      if (!r.ok){ var e = new Error(j.message || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+      return j;
+    });
+  });
+}
+
+function explain(e){
+  if (e.status === 401) return 'Anahtar geçersiz ya da süresi dolmuş. "Bu cihazdaki anahtarı sil" deyip yenisini gir.';
+  if (e.status === 403 || e.status === 404) return 'Anahtarın bu depoya yazma izni yok. Oluştururken now-playing-wall deposunu ve Contents: Read and write iznini seçtiğinden emin ol.';
+  if (e.status === 409) return 'Ayarlar bu arada başka yerden değişmiş. Sayfayı yenileyip tekrar dene.';
+  return 'Bağlantı hatası: ' + e.message;
+}
+
+/* ---------- sequence rows ---------- */
+function seqRow(b){
+  var row = document.createElement('div'); row.className = 'row';
+  var sel = document.createElement('select');
+  Object.keys(TYPES).forEach(function(t){
+    var o = document.createElement('option'); o.value = t; o.textContent = TYPES[t];
+    if (t === b.type) o.selected = true; sel.appendChild(o);
+  });
+  var sec = document.createElement('span'); sec.className = 'sec';
+  var inp = document.createElement('input'); inp.type = 'number'; inp.min = 3; inp.max = 600; inp.value = b.sec;
+  sec.appendChild(inp); sec.appendChild(document.createTextNode('sn'));
+  function btn(txt, title, fn){ var x = document.createElement('button'); x.className = 'icon'; x.textContent = txt; x.title = title; x.onclick = fn; return x; }
+  row.appendChild(sel); row.appendChild(sec);
+  row.appendChild(btn('↑', 'Yukarı taşı', function(){ if (row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling); }));
+  row.appendChild(btn('↓', 'Aşağı taşı', function(){ if (row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row); }));
+  row.appendChild(btn('✕', 'Sil', function(){ row.remove(); }));
+  return row;
+}
+$('add').onclick = function(){ $('seq').appendChild(seqRow({type:'cover', sec:10})); };
+
+function fill(c){
+  var box = $('seq'); box.innerHTML = '';
+  (c.sequence || []).forEach(function(b){ box.appendChild(seqRow(b)); });
+  $('lead').value = c.nextLead != null ? c.nextLead : 20;
+  $('nextbar').checked = c.showNextBar !== false;
+  $('venue').value = c.venue || '';
+  $('lang').value = c.lang || 'tr';
+  $('orient').value = c.orientation || 'portrait';
+  $('sync').checked = c.clipSync !== false;
+}
+
+function collect(){
+  var c = JSON.parse(JSON.stringify(current)); // keep any keys this page doesn't know
+  c.venue = $('venue').value.trim();
+  c.lang = $('lang').value;
+  c.orientation = $('orient').value;
+  c.sequence = Array.prototype.map.call($('seq').children, function(r){
+    return {type: r.querySelector('select').value, sec: Math.max(3, Math.round(+r.querySelector('input').value || 10))};
+  });
+  c.nextLead = Math.max(0, Math.round(+$('lead').value || 0));
+  c.showNextBar = $('nextbar').checked;
+  c.clipSync = $('sync').checked;
+  return c;
+}
+
+function load(){
+  say($('msg'), 'Ayarlar yükleniyor…', 'dim');
+  return gh('GET').then(function(j){
+    sha = j.sha; current = JSON.parse(b64decode(j.content));
+    fill(current); say($('msg'), '');
+    $('setup').classList.add('hide'); $('editor').classList.remove('hide');
+  });
+}
+
+$('save').onclick = function(){
+  var c = collect();
+  if (!c.sequence.length){ say($('msg'), 'En az bir blok olmalı.', 'err'); return; }
+  $('save').disabled = true; say($('msg'), 'Kaydediliyor…', 'dim');
+  gh('PUT', {message: 'Ayarlar sayfasından güncellendi', content: b64encode(JSON.stringify(c, null, 2) + '\n'), sha: sha, branch: BRANCH})
+    .then(function(j){
+      sha = j.content.sha; current = c;
+      var t = new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'});
+      say($('msg'), 'Kaydedildi (' + t + '). 1-2 dakika içinde televizyonda görünür.', 'ok');
+    })
+    .catch(function(e){ say($('msg'), explain(e), 'err'); })
+    .then(function(){ $('save').disabled = false; });
+};
+
+$('tok-save').onclick = function(){
+  var v = $('tok').value.trim();
+  if (!v){ say($('tok-msg'), 'Önce kodu yapıştır.', 'err'); return; }
+  try { localStorage.setItem(KEY, v); } catch(e){}
+  say($('tok-msg'), 'Kontrol ediliyor…', 'dim');
+  // Reading works even without write permission on a public repo, so test a write-capable call too.
+  fetch('https://api.github.com/repos/' + OWNER + '/' + REPO, {headers: {'Authorization': 'Bearer ' + v, 'Accept': 'application/vnd.github+json'}})
+    .then(function(r){ if (!r.ok){ var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return r.json(); })
+    .then(function(j){
+      if (!j.permissions || !j.permissions.push){ var e = new Error('no push'); e.status = 403; throw e; }
+      return load();
+    })
+    .then(function(){ say($('tok-msg'), ''); })
+    .catch(function(e){ try { localStorage.removeItem(KEY); } catch(x){} say($('tok-msg'), explain(e), 'err'); });
+};
+
+$('forget').onclick = function(){
+  if (!confirm('Bu cihazdaki anahtar silinsin mi? Tekrar kaydetmek için yeniden girmen gerekecek.')) return;
+  try { localStorage.removeItem(KEY); } catch(e){}
+  location.reload();
+};
+
+if (token()) {
+  load().catch(function(e){
+    if (e.status === 401){ try { localStorage.removeItem(KEY); } catch(x){} $('setup').classList.remove('hide'); say($('tok-msg'), explain(e), 'err'); }
+    else { $('editor').classList.remove('hide'); say($('msg'), explain(e), 'err'); }
+  });
+} else {
+  $('setup').classList.remove('hide');
+}
+</script>
+</body>
+</html>
