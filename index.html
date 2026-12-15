@@ -288,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v18';
+const BUILD = 'v19';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -709,11 +709,11 @@ function loadYTApi(){
 }
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player('yt', { width:'100%', height:'100%',
-    playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1},
+    playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1, cc_load_policy:0},
     events:{
       onReady:()=>{ ytReady=true; yt.mute(); loadClip(); },
       onError:()=>{ ytOk=false; if (S.track){ const c=clipCache(); c[S.track.id]=''; LS.set('npw:yt4',JSON.stringify(c)); } },
-      onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING) ytOk=true; if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
+      onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING){ ytOk=true; noCaptions(); } if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
     }});
 };
 /* YouTube may run an ad before the clip. The iframe API has no ad flag, so guess:
@@ -742,6 +742,11 @@ function ytAd(){
     }
   }catch(e){}
   return false;
+}
+function noCaptions(){   // subtitles off, even if YouTube turns them on by itself
+  try{ yt.unloadModule('captions'); }catch(e){}
+  try{ yt.unloadModule('cc'); }catch(e){}
+  try{ yt.setOption('captions','track',{}); }catch(e){}
 }
 function loadClip(){
   ytOk = false; ytAd.lastT = -1;
@@ -871,9 +876,12 @@ function framePan(sec){
   const hidden = 3414*1.12 - 1080;                       // video width wider than the screen
   const pct = Math.max(0, Math.min(100, cfg.clipPan == null ? 35 : +cfg.clipPan)) / 100;
   const amp = hidden/2 * pct;
-  setX(w, panDir*amp, 0);                                // start: left part of the video (panDir 1)
+  // A different stretch of the frame each time: shift the path left or right at random,
+  // but keep it inside the picture and around the middle, where the subject usually is.
+  const room = hidden/2 - amp, shift = (Math.random()*2 - 1) * Math.min(room, hidden*0.15);
+  setX(w, shift + panDir*amp, 0);                        // start (panDir 1: left part first)
   void w.offsetWidth;                                    // commit start position before animating
-  setX(w, -panDir*amp, sec);                             // glide to the other side over the whole block
+  setX(w, shift - panDir*amp, sec);                      // glide across over the whole block
   panDir = -panDir;                                      // next time go back the other way
 }
 function fmt(ms){ const s=Math.max(0,Math.round(ms/1000)); return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }
