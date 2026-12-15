@@ -14,9 +14,15 @@
     {
       "type": "cover",
       "sec": 10
+    },
+    {
+      "type": "lyrics",
+      "sec": 10
     }
   ],
   "nextLead": 20,
   "showNextBar": true,
-  "clipSync": true
+  "clipSync": true,
+  "clipFrame": "pan",
+  "clipPan": 60
 }
