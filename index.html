@@ -1047,7 +1047,7 @@ function seqRow(b){
 /* ---------- settings password ----------
    Only a SHA-256 fingerprint of the password is stored here, never the password.
    Once entered, this browser tab stays unlocked until it is closed. */
-var PASS_HASH = '__PASS_HASH__';
+var PASS_HASH = 'f23058cc7b3e6437767755bf0c29d00350a8af2f241ca2f85feaf54a8990fd46';
 function passHash(p){
   var data = new TextEncoder().encode('npw-settings:' + p);
   return crypto.subtle.digest('SHA-256', data).then(function(b){
