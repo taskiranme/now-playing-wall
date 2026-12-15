@@ -507,7 +507,7 @@ function officialClip(sn, t){
                                 ch === a+'officialvideo' || ch === a+'music' || ch === a+'tv');
   if (!own) return false;
   const bad = title.match(/\b(lyrics?|audio|visuali[sz]er|karaoke|cover|live|reaction|teaser|trailer|8d|slowed|sped)\b|sözler|sozler|letra|canlı/i);
-  if (bad && (t.title||'').toLowerCase().indexOf(bad[0].toLowerCase()) === -1) return false;
+  if (bad && !new RegExp('(^|[^a-z])' + bad[0].toLowerCase() + '([^a-z]|$)').test((t.title||'').toLowerCase())) return false;
   const want = norm(cleanTitle(t.title)).slice(0, 14);
   return !want || norm(sn.title).indexOf(want) !== -1;
 }
