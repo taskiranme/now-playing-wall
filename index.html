@@ -288,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v22';
+const BUILD = 'v23';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -470,7 +470,7 @@ async function refreshQueue(){
 
 function onTrackChange(t){
   S.track = t; S.lyrics = null; S.clipId = null; S.artistInfo = null; S.albumInfo = null;
-  S.block = 0; S.blockStart = performance.now(); S.view = null;
+  S.block = 0; S.blockStart = performance.now(); S.view = null; S.clipShown = false;
   renderMeta();
   if (!isDemo()){
     S.lastQueue = 0; refreshQueue();
@@ -856,7 +856,11 @@ function chooseView(){
   let cur = seq[S.block % n];
   if (!available(cur.type) || now - S.blockStart >= (cur.sec||10)*1000){
     let k = 0;
-    do { S.block = (S.block+1) % n; cur = seq[S.block]; k++; } while (k < n && !available(cur.type));
+    // The clip usually isn't ready when a song starts, so its block gets skipped. As soon as
+    // it is ready, play it next instead of waiting a whole loop.
+    const ci = seq.findIndex(b => b.type === 'clip');
+    if (!S.clipShown && ci >= 0 && available('clip')){ S.block = ci; cur = seq[ci]; k = n; }
+    else do { S.block = (S.block+1) % n; cur = seq[S.block]; k++; } while (k < n && !available(cur.type));
     if (!available(cur.type)) return 'cover';
     S.blockStart = now; S.panStarted = false;
   }
@@ -871,6 +875,7 @@ function show(view){
   $('footer').classList.toggle('hide-next', view==='next' || !cfg.showNextBar || !S.next);
   $('footer').style.display = view==='idle' ? 'none' : '';
   if (view==='clip'){
+    S.clipShown = true;
     $('demo-clip').style.display = isDemo() ? 'block' : 'none';
     $('ytwrap').style.display = isDemo() ? 'none' : 'block';
     if (!isDemo()){
