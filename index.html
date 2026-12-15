@@ -260,6 +260,8 @@ body.mouse #gear{opacity:1}
       <option value="center">Ortadan sabit kırp</option>
       <option value="fit">Klibin tamamı ortada</option>
     </select>
+    <label>Kayma genişliği (sadece "kayma" seçiliyse)</label>
+    <input type="range" id="s-pan" min="10" max="100" step="5" style="width:100%">
 
     <div class="chk"><input type="checkbox" id="s-sync"> <span>Klibi şarkının o anki saniyesinden oynat</span></div>
     <div class="chk"><input type="checkbox" id="s-demo"> <span>Demo modu (Spotify olmadan örnek şarkılar)</span></div>
@@ -270,7 +272,7 @@ body.mouse #gear{opacity:1}
       <button id="s-tv">TV linki (girişi taşı)</button>
       <button id="s-close">Kapat</button>
     </div>
-    <div class="hint">"Ayar linki" ayarları başka cihaza (ör. TV tarayıcısı) taşır. Spotify girişi her cihazda bir kez yapılır.</div>
+    <div class="hint">Bu bilgisayarda ayarlar.html'de anahtar tanıtıldıysa "Kaydet" ayarları televizyona da gönderir. Tanıtılmadıysa sadece bu bilgisayarda geçerli olur.</div>
   </div>
 </div>
 
@@ -284,7 +286,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v14';
+const BUILD = 'v15';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -332,6 +334,7 @@ async function loadRemoteConfig(){
     remoteSig = txt; remoteCfg = JSON.parse(txt);
     let local = {}; try{ local = JSON.parse(LS.get('npw:cfg')||'{}') }catch(e){}
     ['clientId','ytKey'].forEach(k => { if (!local[k]) delete local[k]; });
+    if (LS.get('npw:ghToken')) SHARED.forEach(k => delete local[k]);
     cfg = Object.assign({}, DEFAULTS, remoteCfg, local);
     fit(); S.view = null; renderMeta();
   }catch(e){}
@@ -915,15 +918,16 @@ function seqRow(b){
   const row = document.createElement('div'); row.className='row';
   const sel = document.createElement('select');
   ['clip','lyrics','artist','cover','album'].forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=TXT.tr.types[t]; if (t===b.type) o.selected=true; sel.appendChild(o); });
-  const num = document.createElement('input'); num.type='number'; num.min=3; num.max=120; num.value=b.sec;
+  const num = document.createElement('input'); num.type='number'; num.min=3; num.max=600; num.value=b.sec;
   const up = document.createElement('button'); up.textContent='↑'; up.onclick=()=>{ if (row.previousSibling) row.parentNode.insertBefore(row,row.previousSibling); };
+  const down = document.createElement('button'); down.textContent='↓'; down.onclick=()=>{ if (row.nextSibling) row.parentNode.insertBefore(row.nextSibling,row); };
   const del = document.createElement('button'); del.textContent='✕'; del.onclick=()=>row.remove();
-  row.append(sel,num,up,del); return row;
+  row.append(sel,num,up,down,del); return row;
 }
 function openSettings(){
   $('s-client').value = cfg.clientId; $('s-yt').value = cfg.ytKey; $('s-venue').value = cfg.venue;
   $('s-orient').value = cfg.orientation; $('s-lang').value = cfg.lang; $('s-lead').value = cfg.nextLead;
-  $('s-nextbar').checked = cfg.showNextBar; $('s-sync').checked = cfg.clipSync; $('s-frame').value = cfg.clipFrame || 'pan'; $('s-demo').checked = cfg.demo;
+  $('s-nextbar').checked = cfg.showNextBar; $('s-sync').checked = cfg.clipSync; $('s-frame').value = cfg.clipFrame || 'pan'; $('s-pan').value = cfg.clipPan == null ? 35 : cfg.clipPan; $('s-demo').checked = cfg.demo;
   $('s-redirect').textContent = REDIRECT;
   $('s-auth').textContent = LS.get('npw:refresh') ? '✓ Spotify bağlı' : (cfg.clientId ? 'Spotify bağlı değil' : 'Client ID girilmedi — şu an demo modunda');
   const box = $('s-seq'); box.innerHTML=''; cfg.sequence.forEach(b => box.appendChild(seqRow(b)));
@@ -933,16 +937,42 @@ function readSettings(){
   return Object.assign({}, cfg, {
     clientId:$('s-client').value.trim(), ytKey:$('s-yt').value.trim(), venue:$('s-venue').value.trim() || DEFAULTS.venue,
     orientation:$('s-orient').value, lang:$('s-lang').value, nextLead:Math.max(0, +$('s-lead').value||0),
-    showNextBar:$('s-nextbar').checked, clipSync:$('s-sync').checked, clipFrame:$('s-frame').value, demo:$('s-demo').checked,
+    showNextBar:$('s-nextbar').checked, clipSync:$('s-sync').checked, clipFrame:$('s-frame').value, clipPan:+$('s-pan').value, demo:$('s-demo').checked,
     sequence:[...$('s-seq').children].map(r=>({type:r.querySelector('select').value, sec:Math.max(3,+r.querySelector('input').value||10)}))
   });
 }
-function saveSettings(){
-  const old = cfg; cfg = readSettings(); LS.set('npw:cfg', JSON.stringify(cfg));
+/* Settings shared with the TV live in config.json. With the GitHub key that ayarlar.html
+   stored on this computer, "Kaydet" writes them there too, so the TV picks them up. */
+const SHARED = ['venue','lang','orientation','sequence','nextLead','showNextBar','clipSync','clipFrame','clipPan'];
+const GH_API = 'https://api.github.com/repos/taskiranme/now-playing-wall/contents/config.json';
+async function pushShared(c){
+  const tok = LS.get('npw:ghToken'); if (!tok) return 'none';
+  const h = {Authorization:'Bearer '+tok, Accept:'application/vnd.github+json'};
+  try{
+    const g = await fetch(GH_API + '?ref=main&ts=' + Date.now(), {headers:h, cache:'no-store'}); if (!g.ok) return 'err';
+    const gj = await g.json();
+    const remote = JSON.parse(decodeURIComponent(escape(atob(gj.content.replace(/\n/g,'')))));
+    SHARED.forEach(k => { if (c[k] !== undefined) remote[k] = c[k]; });
+    const body = {message:'Ayarlar (S paneli) güncellendi', sha:gj.sha, branch:'main',
+      content:btoa(unescape(encodeURIComponent(JSON.stringify(remote, null, 2) + '\n')))};
+    const p = await fetch(GH_API, {method:'PUT', headers:h, body:JSON.stringify(body)});
+    return p.ok ? 'ok' : 'err';
+  }catch(e){ return 'err'; }
+}
+async function saveSettings(){
+  const old = cfg; cfg = readSettings();
+  const res = await pushShared(cfg);
+  if (res === 'ok'){
+    const local = {}; ['clientId','ytKey','demo'].forEach(k => local[k] = cfg[k]);   // this computer follows the shared file
+    LS.set('npw:cfg', JSON.stringify(local));
+  } else LS.set('npw:cfg', JSON.stringify(cfg));
   $('settings').classList.remove('open'); fit();
   if (old.demo !== cfg.demo || old.clientId !== cfg.clientId){ S.track=null; S.next=null; S.view=null; }
   if (cfg.ytKey && !isDemo()) loadYTApi();
-  S.view = null; renderMeta(); toast('Kaydedildi');
+  S.view = null; renderMeta();
+  toast(res === 'ok' ? 'Kaydedildi. 1-2 dakika içinde televizyonda da görünür.'
+      : res === 'err' ? 'Sadece bu bilgisayarda kaydedildi: GitHub\'a yazılamadı. Anahtarı ayarlar.html\'de kontrol et.'
+      : 'Sadece bu bilgisayarda kaydedildi. Televizyona da gitmesi için bir kez ayarlar.html\'de anahtar tanıt.');
 }
 $('gear').onclick = openSettings;
 $('s-close').onclick = () => $('settings').classList.remove('open');
