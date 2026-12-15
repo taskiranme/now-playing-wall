@@ -231,7 +231,7 @@ const LS = {
   del(k){ try{ localStorage.removeItem(k) }catch(e){} }
 };
 const DEFAULTS = {
-  clientId:'9aac8de2ad034602bef2795fcf3abb92', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
+  clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
   nextLead:20, showNextBar:true, clipSync:true, demo:false
 };
@@ -252,6 +252,10 @@ function loadConfig(){
   }
   let c = {};
   try{ c = JSON.parse(LS.get('npw:cfg')||'{}') }catch(e){}
+  if (c.clientId === '9aac8de2ad034602bef2795fcf3abb92'){ // old app → reset login
+    delete c.clientId; ['npw:access','npw:refresh','npw:expires'].forEach(LS.del);
+    LS.set('npw:cfg', JSON.stringify(c));
+  }
   ['clientId','ytKey'].forEach(k => { if (!c[k]) delete c[k]; });
   return Object.assign({}, DEFAULTS, c);
 }
