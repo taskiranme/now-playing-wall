@@ -226,11 +226,13 @@ body.mouse #gear{opacity:1}
 /* ============================================================
    CONFIG
    ============================================================ */
+const MEM = {};
 const LS = {
-  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
-  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} },
-  del(k){ try{ localStorage.removeItem(k) }catch(e){} }
+  get(k){ try{ const v = localStorage.getItem(k); if (v !== null) return v; }catch(e){} return (k in MEM) ? MEM[k] : null; },
+  set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
+  del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
+const BUILD = 'v6';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -302,7 +304,7 @@ async function login(){
 async function tokenRequest(body){
   const r = await fetch('https://accounts.spotify.com/api/token',{method:'POST',
     headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(body)});
-  if (!r.ok) throw new Error('token '+r.status);
+  if (!r.ok){ let m=''; try{ const j=await r.json(); m=(j.error||'')+' '+(j.error_description||''); }catch(e){} throw new Error(r.status+' '+m); }
   const j = await r.json();
   LS.set('npw:access', j.access_token);
   LS.set('npw:expires', String(Date.now() + (j.expires_in-60)*1000));
@@ -323,12 +325,13 @@ async function getToken(){
   if (!LS.get('npw:refresh')) return null;
   if (Date.now() > +(LS.get('npw:expires')||0)){
     try{ await tokenRequest({grant_type:'refresh_token', refresh_token:LS.get('npw:refresh'), client_id:cfg.clientId}) }
-    catch(e){ return null }
+    catch(e){ diag('Spotify giriş yenilenemedi ('+e.message+'). Bilgisayarda yeniden bağlanıp yeni TV linki oluştur.'); return 'ERR'; }
   }
   return LS.get('npw:access');
 }
 async function sp(path){
   const tok = await getToken();
+  if (tok === 'ERR'){ pauseUntil = Date.now() + 30000; return null; }
   if (!tok) { setAuthMissing(); return null; }
   const r = await fetch('https://api.spotify.com/v1'+path,{headers:{Authorization:'Bearer '+tok}});
   if (r.status===401){ LS.set('npw:expires','0'); return null; }
@@ -616,7 +619,7 @@ function render(){
   }
   if (v==='idle'){
     $('idle-clock').textContent = new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
-    $('idle-msg').textContent = lastDiag || T().idle;
+    $('idle-msg').textContent = (lastDiag || T().idle) + '  · ' + BUILD;
   }
   $('live').style.visibility = S.playing ? 'visible' : 'hidden';
 }
