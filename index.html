@@ -288,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v21';
+const BUILD = 'v22';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -475,7 +475,8 @@ function onTrackChange(t){
   if (!isDemo()){
     S.lastQueue = 0; refreshQueue();
     fetchLyrics(t).then(L => { if (S.track===t){ S.lyrics=L; buildLyrics(); } });
-    if (cfg.ytKey) fetchClip(t).then(list => { if (S.track===t){ S.clips = list ? list.split(',') : []; S.clipId = S.clips[0] || null; loadClip(); } });
+    S.clipErr = ''; S.clipsDone = false;
+    if (cfg.ytKey) fetchClip(t).then(list => { if (S.track===t){ S.clips = list ? list.split(',') : []; S.clipId = S.clips[0] || null; S.clipsDone = true; loadClip(); } });
     fetchArtistInfo(t).then(a => { if (S.track===t){ S.artistInfo=a; renderInfo(); } });
     fetchAlbumInfo(t).then(a => { if (S.track===t){ S.albumInfo=a; renderInfo(); } });
   }
@@ -688,7 +689,7 @@ async function fetchClip(t){
     const q = `${t.artists[0]||''} ${cleanTitle(t.title)}`;
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({
       part:'snippet', type:'video', videoEmbeddable:'true', maxResults:'15', q, key:cfg.ytKey}));
-    if (!r.ok){ if (r.status===403) toast('YouTube kotası doldu ya da anahtar hatalı — klip atlanıyor.'); return null; }
+    if (!r.ok){ S.clipErr = 'arama ' + r.status; if (r.status===403) toast('YouTube kotası doldu ya da anahtar hatalı — klip atlanıyor.'); return null; }
     const j = await r.json();
     // official music video first; if the artist's channel only has a live performance, use that
     const items = (j.items||[]).filter(it => officialClip(it.snippet, t));
@@ -727,8 +728,8 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1, cc_load_policy:0},
     events:{
       onReady:()=>{ ytReady=true; yt.mute(); loadClip(); },
-      onError:()=>{   // this video won't play here (e.g. blocked outside YouTube): try the next one
-        ytOk=false;
+      onError:e=>{   // this video won't play here (e.g. blocked outside YouTube): try the next one
+        ytOk=false; S.clipErr = 'hata ' + (e && e.data);
         const i = (S.clips||[]).indexOf(S.clipId);
         S.clipId = i >= 0 && S.clips[i+1] ? S.clips[i+1] : null;
         if (S.clipId) loadClip();
@@ -934,8 +935,21 @@ function renderMeta(){
     $('next-mini-t').textContent = n.title + ' · ' + n.artists.join(', ');
   } else $('next-mini-t').textContent = '';
 }
+/* tiny status next to the build tag, so a photo of the TV tells why a clip isn't showing */
+let lastNote = 0;
+function clipNote(){
+  if (isDemo() || !S.track || !cfg.ytKey) return '';
+  if (!ytReady) return 'oynatıcı yüklenmedi';
+  if (S.clipErr && !S.clipId) return S.clipErr;
+  if (S.clipId === null && S.clipsDone) return 'resmi video yok';
+  if (!S.clipId) return 'aranıyor';
+  if (!ytOk) return (S.clipErr ? S.clipErr + ' · ' : '') + 'yükleniyor';
+  if (S.adSince || ytAd()) return 'reklam/bekleme';
+  return 'hazır';
+}
 function render(){
   const v = chooseView(); show(v);
+  if (Date.now() - lastNote > 1000){ lastNote = Date.now(); const n = clipNote(); $('build').textContent = BUILD + (n ? ' · klip: ' + n : ''); }
   if (S.track){
     const p = progress();
     $('bar').firstElementChild.style.width = (p / S.track.durationMs * 100).toFixed(2) + '%';
