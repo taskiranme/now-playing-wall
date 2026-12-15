@@ -293,7 +293,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v26';
+const BUILD = 'v27';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -728,11 +728,16 @@ function loadYTApi(){
   if (window.YT || document.getElementById('yt-api')) return;
   const s = document.createElement('script'); s.id='yt-api'; s.src='https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 }
-window.onYouTubeIframeAPIReady = () => {
-  yt = new YT.Player('yt', { width:'100%', height:'100%',
-    playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1, cc_load_policy:0},
+let ytTries = 0;
+function makePlayer(videoId, start){
+  // Every 2nd rebuild switches between youtube.com and youtube-nocookie.com: some TV
+  // browsers (no cookies/storage in kiosk mode) only start one of them.
+  const host = ytTries % 2 ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com';
+  const pv = {autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1, cc_load_policy:0};
+  if (start) pv.start = Math.floor(start);
+  const opts = { width:'100%', height:'100%', host, playerVars:pv,
     events:{
-      onReady:()=>{ ytReady=true; yt.mute(); loadClip(); },
+      onReady:()=>{ ytReady=true; yt.mute(); if (videoId){ try{ yt.playVideo(); }catch(e){} } else loadClip(); },
       onError:e=>{   // this video won't play here (e.g. blocked outside YouTube): try the next one
         ytOk=false; S.clipErr = 'hata ' + (e && e.data);
         const i = (S.clips||[]).indexOf(S.clipId);
@@ -740,8 +745,21 @@ window.onYouTubeIframeAPIReady = () => {
         if (S.clipId) loadClip();
       },
       onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING){ ytOk=true; noCaptions(); } if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
-    }});
-};
+    }};
+  if (videoId) opts.videoId = videoId;
+  yt = new YT.Player('yt', opts);
+}
+/* Player never started (state -1): build a fresh one with the video in it from the start,
+   alternating hosts. */
+function rebuildPlayer(){
+  if (!window.YT || !YT.Player || !S.clipId || ytTries >= 6) return;   // give up after 6 tries
+  ytTries++; ytReady = false; ytOk = false;
+  try{ yt.destroy(); }catch(e){}
+  const box = $('ytwrap'); box.innerHTML = '<div id="yt"></div>';
+  S.clipLoadedAt = Date.now();
+  makePlayer(S.clipId.split('|')[0], cfg.clipSync && !isShort() ? progress()/1000 : 0);
+}
+window.onYouTubeIframeAPIReady = () => makePlayer();
 /* YouTube may run an ad before the clip. The iframe API has no ad flag, so guess:
    an ad is short, a music video is roughly as long as the song. While it looks
    like an ad (or the clip hasn't started), the clip block is skipped. */
@@ -953,11 +971,11 @@ function renderMeta(){
 let lastNote = 0;
 function clipNote(){
   if (isDemo() || !S.track || !cfg.ytKey) return '';
-  if (!ytReady) return 'oynatıcı yüklenmedi';
+  if (!ytReady) return 'oynatıcı yüklenmedi' + (ytTries ? ' (deneme ' + (ytTries+1) + ')' : '');
   if (S.clipErr && !S.clipId) return S.clipErr;
   if (S.clipId === null && S.clipsDone) return 'resmi video yok';
   if (!S.clipId) return 'aranıyor';
-  if (!ytOk){ let st = '?'; try{ st = yt.getPlayerState(); }catch(e){} return (S.clipErr ? S.clipErr + ' · ' : '') + 'yükleniyor (' + st + ')'; }
+  if (!ytOk){ let st = '?'; try{ st = yt.getPlayerState(); }catch(e){} return (S.clipErr ? S.clipErr + ' · ' : '') + 'yükleniyor (' + st + ', deneme ' + (ytTries+1) + ')'; }
   if (S.adSince || ytAd()) return 'reklam/bekleme';
   return 'hazır';
 }
@@ -970,7 +988,7 @@ function nudgeClip(){
   try{
     const st = yt.getPlayerState();
     if (st !== 1 && st !== 3){ yt.mute(); yt.playVideo(); }
-    if (st === -1 && Date.now() - (S.clipLoadedAt||0) > 12000){ S.clipLoadedAt = Date.now(); loadClip(); }   // never started: load again
+    if (st === -1 && Date.now() - (S.clipLoadedAt||0) > 10000) rebuildPlayer();   // never started: new player
   }catch(e){}
 }
 /* Fade the video in only once it is really moving, so YouTube's play button / spinner
