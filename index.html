@@ -20,7 +20,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 #stage{position:absolute;left:50%;top:50%;width:1080px;height:1920px;overflow:hidden;
   background:var(--bg);transform-origin:center center}
 #bg{position:absolute;top:-200px;right:-200px;bottom:-200px;left:-200px;background-size:cover;background-position:center;
-  filter:blur(90px) saturate(1.3) brightness(.42);transform:scale(1.2);transition:background-image 1s}
+  filter:blur(90px) saturate(1.3) brightness(.42);transform:scale(1.2);transition:background-image 1s;background-color:var(--bg)}
 #grain{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")}
 
@@ -53,6 +53,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 
 /* clip */
 #ytwrap{position:absolute;top:0;bottom:0;left:50%;width:3414px;margin-left:-1707px;pointer-events:none;-webkit-transform:translateX(0);transform:translateX(0)}
+#ytwrap.behind{z-index:-1}
 #ytwrap.vert{width:1080px;margin-left:-540px}
 #ytwrap.vert iframe,#ytwrap.vert #yt{-webkit-transform:scale(1.02);transform:scale(1.02)}
 #ytwrap.fit{top:656px;bottom:auto;height:608px;width:1080px;margin-left:-540px;box-shadow:0 40px 120px rgba(0,0,0,.7)}
@@ -173,9 +174,11 @@ body.mouse #gear{opacity:1}
 
 <div id="stage">
   <div id="bg"></div>
+  <!-- The player is always "on screen" for the browser (TV browsers won't start a muted
+       video they think is hidden); when its block isn't showing it sits behind the background. -->
+  <div id="ytwrap" class="behind"><div id="yt"></div></div>
 
   <section class="panel" id="p-clip">
-    <div id="ytwrap"><div id="yt"></div></div>
     <div id="demo-clip"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="tag">KLİP · DEMO</div></div>
     <div id="clip-cap"><h1 class="title" id="clip-title"></h1><div class="artist" id="clip-artist"></div></div>
   </section>
@@ -288,7 +291,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v23';
+const BUILD = 'v25';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -772,7 +775,7 @@ function noCaptions(){   // subtitles off, even if YouTube turns them on by itse
   try{ yt.setOption('captions','track',{}); }catch(e){}
 }
 function loadClip(){
-  ytOk = false; ytAd.lastT = -1;
+  ytOk = false; ytAd.lastT = -1; S.clipLoadedAt = Date.now();
   if (!ytReady || !S.clipId) return;
   yt.loadVideoById({videoId:S.clipId.split('|')[0], startSeconds: cfg.clipSync && !isShort() ? progress()/1000 : 0});
   yt.mute();
@@ -871,6 +874,7 @@ function show(view){
   if (view === S.view) return;
   S.view = view;
   ['clip','lyrics','cover','artist','album','next','idle'].forEach(v => $('p-'+v).classList.toggle('on', v===view));
+  $('ytwrap').classList.toggle('behind', view !== 'clip');
   $('lyr-meta-wrap').classList.toggle('on', view==='lyrics');
   $('footer').classList.toggle('hide-next', view==='next' || !cfg.showNextBar || !S.next);
   $('footer').style.display = view==='idle' ? 'none' : '';
@@ -948,12 +952,24 @@ function clipNote(){
   if (S.clipErr && !S.clipId) return S.clipErr;
   if (S.clipId === null && S.clipsDone) return 'resmi video yok';
   if (!S.clipId) return 'aranıyor';
-  if (!ytOk) return (S.clipErr ? S.clipErr + ' · ' : '') + 'yükleniyor';
+  if (!ytOk){ let st = '?'; try{ st = yt.getPlayerState(); }catch(e){} return (S.clipErr ? S.clipErr + ' · ' : '') + 'yükleniyor (' + st + ')'; }
   if (S.adSince || ytAd()) return 'reklam/bekleme';
   return 'hazır';
 }
+/* Some TV browsers don't start a video they consider hidden, or drop the autoplay.
+   While a clip is waiting to play, nudge the player (muted) every 3 s. */
+let lastNudge = 0;
+function nudgeClip(){
+  if (!ytReady || !S.clipId || ytOk || isDemo() || Date.now() - lastNudge < 3000) return;
+  lastNudge = Date.now();
+  try{
+    const st = yt.getPlayerState();
+    if (st !== 1 && st !== 3){ yt.mute(); yt.playVideo(); }
+    if (st === -1 && Date.now() - (S.clipLoadedAt||0) > 12000){ S.clipLoadedAt = Date.now(); loadClip(); }   // never started: load again
+  }catch(e){}
+}
 function render(){
-  const v = chooseView(); show(v);
+  const v = chooseView(); show(v); nudgeClip();
   if (Date.now() - lastNote > 1000){ lastNote = Date.now(); const n = clipNote(); $('build').textContent = BUILD + (n ? ' · klip: ' + n : ''); }
   if (S.track){
     const p = progress();
