@@ -232,7 +232,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v7';
+const BUILD = 'v8';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -269,6 +269,19 @@ function loadConfig(){
   return Object.assign({}, DEFAULTS, c);
 }
 let cfg = loadConfig();
+let remoteCfg = {}, remoteSig = '';
+async function loadRemoteConfig(){
+  try{
+    const r = await fetch('config.json?ts=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) return;
+    const txt = await r.text(); if (txt === remoteSig) return;
+    remoteSig = txt; remoteCfg = JSON.parse(txt);
+    let local = {}; try{ local = JSON.parse(LS.get('npw:cfg')||'{}') }catch(e){}
+    ['clientId','ytKey'].forEach(k => { if (!local[k]) delete local[k]; });
+    cfg = Object.assign({}, DEFAULTS, remoteCfg, local);
+    fit(); S.view = null; renderMeta();
+  }catch(e){}
+}
 const T = () => TXT[cfg.lang] || TXT.tr;
 const $ = id => document.getElementById(id);
 const REDIRECT = location.origin + location.pathname;
@@ -704,6 +717,7 @@ function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block';
   fit(); renderMeta();
   await handleCallback();
   if (cfg.ytKey && !isDemo()) loadYTApi();
+  loadRemoteConfig(); setInterval(loadRemoteConfig, 60000);
   poll(); setInterval(poll, 500);
   (function loop(){ render(); requestAnimationFrame(loop); })();
 })();

@@ -1,0 +1,22 @@
+{
+  "venue": "FEDERAL BILKENT",
+  "lang": "tr",
+  "orientation": "portrait",
+  "sequence": [
+    {
+      "type": "clip",
+      "sec": 10
+    },
+    {
+      "type": "lyrics",
+      "sec": 10
+    },
+    {
+      "type": "cover",
+      "sec": 10
+    }
+  ],
+  "nextLead": 20,
+  "showNextBar": true,
+  "clipSync": true
+}
