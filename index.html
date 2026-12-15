@@ -288,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v20';
+const BUILD = 'v21';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -643,19 +643,27 @@ function updateLyrics(force){
 /* ============================================================
    CLIP — YouTube Data API search + muted IFrame player
    ============================================================ */
-function clipCache(){ try{ return JSON.parse(LS.get('npw:yt5')||'{}') }catch(e){ return {} } }
+function clipCache(){ try{ return JSON.parse(LS.get('npw:yt6')||'{}') }catch(e){ return {} } }
 /* Only the artist's own channel (e.g. "Tarkan", "TarkanVEVO", "Tarkan Official").
    Fan uploads, lyric videos, "- Topic" audio tracks, covers and remixes are refused; a live
    performance on the artist's channel is used when there is no music video:
    no match means no clip block for that song. */
+function unent(s){   // YouTube sends titles HTML-escaped (&amp; &#39; ...)
+  return (s||'').replace(/&#(\d+);/g, (m,n) => String.fromCharCode(+n)).replace(/&quot;/g,'"').replace(/&apos;/g,"'")
+    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+}
 function norm(s){
-  return (s||'').toLowerCase().replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
+  // "Joan Jett & the Blackhearts" == "Joan Jett and the Blackhearts" == "JoanJettBlackhearts"
+  return unent(s).toLowerCase().replace(/&/g,' and ').replace(/\b(the|and|ve)\b/g,' ').replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 }
 function officialClip(sn, t){
   if (!sn) return 0;
-  const ch = norm(sn.channelTitle), title = (sn.title||'').toLowerCase();
-  const artists = (t.artists||[]).map(norm).filter(Boolean);
+  const ch = norm(sn.channelTitle), title = unent(sn.title).toLowerCase();
+  // the band's name, plus the lead name for "X & the Y" / "X and Y" acts (e.g. JoanJettVEVO)
+  const names = [];
+  (t.artists||[]).forEach(a => { names.push(a); const m = /^(.+?)\s+(&|and|ve|with|feat\.?|ft\.?)\s+/i.exec(unent(a)); if (m) names.push(m[1]); });
+  const artists = names.map(norm).filter(Boolean);
   const own = artists.some(a => ch === a || ch === a+'vevo' || ch === a+'official' || ch === 'official'+a ||
                                 ch === a+'officialvideo' || ch === a+'music' || ch === a+'tv');
   if (!own) return 0;
@@ -670,7 +678,12 @@ function officialClip(sn, t){
 function isoSec(d){ const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||''); return m ? (+m[1]||0)*3600 + (+m[2]||0)*60 + (+m[3]||0) : 0; }
 async function fetchClip(t){
   const cache = clipCache();
-  if (t.id in cache) return cache[t.id] || null;
+  const day = Math.floor(Date.now()/864e5);
+  if (t.id in cache){
+    const c = cache[t.id];
+    if (c && c.charAt(0) !== '-') return c;
+    if (c && day - (+c.slice(1)||0) < 3) return null;      // "no clip" is re-checked after 3 days
+  }
   try{
     const q = `${t.artists[0]||''} ${cleanTitle(t.title)}`;
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({
@@ -698,9 +711,9 @@ async function fetchClip(t){
       // best first; the others are kept as backups in case YouTube refuses to play one here
       id = list.sort((a,b) => b.rank - a.rank || a.k - b.k).slice(0, 3).map(x => x.e).join(',');
     }
-    cache[t.id] = id;
+    cache[t.id] = id || ('-' + day);
     const keys = Object.keys(cache); if (keys.length > 800) delete cache[keys[0]];
-    LS.set('npw:yt5', JSON.stringify(cache));
+    LS.set('npw:yt6', JSON.stringify(cache));
     return id || null;
   }catch(e){ return null }
 }
