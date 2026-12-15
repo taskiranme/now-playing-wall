@@ -252,6 +252,7 @@ function loadConfig(){
   }
   let c = {};
   try{ c = JSON.parse(LS.get('npw:cfg')||'{}') }catch(e){}
+  ['clientId','ytKey'].forEach(k => { if (!c[k]) delete c[k]; });
   return Object.assign({}, DEFAULTS, c);
 }
 let cfg = loadConfig();
