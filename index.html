@@ -282,7 +282,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v11';
+const BUILD = 'v12';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -633,40 +633,46 @@ function updateLyrics(force){
 /* ============================================================
    CLIP — YouTube Data API search + muted IFrame player
    ============================================================ */
-function clipCache(){ try{ return JSON.parse(LS.get('npw:yt2')||'{}') }catch(e){ return {} } }
+function clipCache(){ try{ return JSON.parse(LS.get('npw:yt3')||'{}') }catch(e){ return {} } }
 /* Only the artist's own channel (e.g. "Tarkan", "TarkanVEVO", "Tarkan Official").
-   Fan uploads, lyric videos, "- Topic" audio tracks, covers and live clips are refused:
+   Fan uploads, lyric videos, "- Topic" audio tracks, covers and remixes are refused; a live
+   performance on the artist's channel is used when there is no music video:
    no match means no clip block for that song. */
 function norm(s){
   return (s||'').toLowerCase().replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c')
     .normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
 }
 function officialClip(sn, t){
-  if (!sn) return false;
+  if (!sn) return 0;
   const ch = norm(sn.channelTitle), title = (sn.title||'').toLowerCase();
   const artists = (t.artists||[]).map(norm).filter(Boolean);
   const own = artists.some(a => ch === a || ch === a+'vevo' || ch === a+'official' || ch === 'official'+a ||
                                 ch === a+'officialvideo' || ch === a+'music' || ch === a+'tv');
-  if (!own) return false;
-  const bad = title.match(/\b(lyrics?|audio|visuali[sz]er|karaoke|cover|live|reaction|teaser|trailer|8d|slowed|sped)\b|sözler|sozler|letra|canlı/i);
-  if (bad && !new RegExp('(^|[^a-z])' + bad[0].toLowerCase() + '([^a-z]|$)').test((t.title||'').toLowerCase())) return false;
+  if (!own) return 0;
+  const inTrack = w => new RegExp('(^|[^a-z])' + w.toLowerCase() + '([^a-z]|$)').test((t.title||'').toLowerCase());
+  const bad = title.match(/\b(lyrics?|audio|visuali[sz]er|karaoke|cover|reaction|teaser|trailer|8d|slowed|sped|remix)\b|sözler|sozler|letra/i);
+  if (bad && !inTrack(bad[0])) return 0;
   const want = norm(cleanTitle(t.title)).slice(0, 14);
-  return !want || norm(sn.title).indexOf(want) !== -1;
+  if (want && norm(sn.title).indexOf(want) === -1) return 0;
+  const live = title.match(/\b(live|session|acoustic|akustik|concert|konser|performance)\b|canlı/i);
+  return live && !inTrack(live[0]) ? 1 : 2;   // 2 = music video, 1 = live performance
 }
 async function fetchClip(t){
   const cache = clipCache();
   if (t.id in cache) return cache[t.id] || null;
   try{
-    const q = `${t.artists[0]||''} ${cleanTitle(t.title)} official video`;
+    const q = `${t.artists[0]||''} ${cleanTitle(t.title)}`;
     const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({
       part:'snippet', type:'video', videoEmbeddable:'true', maxResults:'15', q, key:cfg.ytKey}));
     if (!r.ok){ if (r.status===403) toast('YouTube kotası doldu ya da anahtar hatalı — klip atlanıyor.'); return null; }
     const j = await r.json();
-    const hit = (j.items||[]).find(it => officialClip(it.snippet, t));
+    // official music video first; if the artist's channel only has a live performance, use that
+    const items = j.items||[];
+    const hit = items.find(it => officialClip(it.snippet, t) === 2) || items.find(it => officialClip(it.snippet, t) === 1);
     const id = hit ? hit.id.videoId : '';
     cache[t.id] = id;
     const keys = Object.keys(cache); if (keys.length > 800) delete cache[keys[0]];
-    LS.set('npw:yt2', JSON.stringify(cache));
+    LS.set('npw:yt3', JSON.stringify(cache));
     return id || null;
   }catch(e){ return null }
 }
@@ -680,7 +686,7 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1},
     events:{
       onReady:()=>{ ytReady=true; yt.mute(); loadClip(); },
-      onError:()=>{ ytOk=false; if (S.track){ const c=clipCache(); c[S.track.id]=''; LS.set('npw:yt2',JSON.stringify(c)); } },
+      onError:()=>{ ytOk=false; if (S.track){ const c=clipCache(); c[S.track.id]=''; LS.set('npw:yt3',JSON.stringify(c)); } },
       onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING) ytOk=true; if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
     }});
 };
