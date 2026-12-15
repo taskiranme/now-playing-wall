@@ -52,6 +52,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 
 /* clip */
 #ytwrap{position:absolute;top:0;bottom:0;left:50%;width:3414px;margin-left:-1707px;pointer-events:none;-webkit-transform:translateX(0);transform:translateX(0)}
+#ytwrap.vert{width:1080px;margin-left:-540px}
+#ytwrap.vert iframe,#ytwrap.vert #yt{-webkit-transform:scale(1.02);transform:scale(1.02)}
 #ytwrap.fit{top:656px;bottom:auto;height:608px;width:1080px;margin-left:-540px;box-shadow:0 40px 120px rgba(0,0,0,.7)}
 #ytwrap.fit iframe,#ytwrap.fit #yt{-webkit-transform:none;transform:none}
 #ytwrap iframe,#yt{width:100%;height:100%;transform:scale(1.12)}
@@ -282,11 +284,11 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v12';
+const BUILD = 'v14';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
-  nextLead:20, showNextBar:true, clipSync:true, clipFrame:'pan', clipPan:60, demo:false
+  nextLead:20, showNextBar:true, clipSync:true, clipFrame:'pan', clipPan:35, demo:false
 };
 const TXT = {
   tr:{now:'Şimdi çalıyor', next:'Sıradaki', nextBig:'Sıradaki<br>şarkı', nextK:'Next song', in:'başlıyor', paused:'Müzik duraklatıldı', idle:'Şu an bir şey çalmıyor',
@@ -633,7 +635,7 @@ function updateLyrics(force){
 /* ============================================================
    CLIP — YouTube Data API search + muted IFrame player
    ============================================================ */
-function clipCache(){ try{ return JSON.parse(LS.get('npw:yt3')||'{}') }catch(e){ return {} } }
+function clipCache(){ try{ return JSON.parse(LS.get('npw:yt4')||'{}') }catch(e){ return {} } }
 /* Only the artist's own channel (e.g. "Tarkan", "TarkanVEVO", "Tarkan Official").
    Fan uploads, lyric videos, "- Topic" audio tracks, covers and remixes are refused; a live
    performance on the artist's channel is used when there is no music video:
@@ -657,6 +659,7 @@ function officialClip(sn, t){
   const live = title.match(/\b(live|session|acoustic|akustik|concert|konser|performance)\b|canlı/i);
   return live && !inTrack(live[0]) ? 1 : 2;   // 2 = music video, 1 = live performance
 }
+function isoSec(d){ const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d||''); return m ? (+m[1]||0)*3600 + (+m[2]||0)*60 + (+m[3]||0) : 0; }
 async function fetchClip(t){
   const cache = clipCache();
   if (t.id in cache) return cache[t.id] || null;
@@ -667,12 +670,27 @@ async function fetchClip(t){
     if (!r.ok){ if (r.status===403) toast('YouTube kotası doldu ya da anahtar hatalı — klip atlanıyor.'); return null; }
     const j = await r.json();
     // official music video first; if the artist's channel only has a live performance, use that
-    const items = j.items||[];
-    const hit = items.find(it => officialClip(it.snippet, t) === 2) || items.find(it => officialClip(it.snippet, t) === 1);
-    const id = hit ? hit.id.videoId : '';
+    const items = (j.items||[]).filter(it => officialClip(it.snippet, t));
+    // Check length and shape. Order: music video, then live performance, then the
+    // artist's own Short for this song (vertical, so it fills the screen without panning).
+    let id = '';
+    if (items.length){
+      const v = await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({
+        part:'contentDetails,player', maxWidth:'1000', id:items.map(it=>it.id.videoId).join(','), key:cfg.ytKey}));
+      const vj = v.ok ? await v.json() : {items:[]};
+      const info = {}; (vj.items||[]).forEach(x => info[x.id] = x);
+      let best = 0;
+      items.forEach(it => {
+        const x = info[it.id.videoId]; if (!x) return;
+        const pl = x.player || {}, vert = !!(pl.embedHeight && pl.embedWidth && +pl.embedHeight > +pl.embedWidth);
+        const short = isoSec(x.contentDetails && x.contentDetails.duration) < 90 || /#shorts?\b/i.test(it.snippet.title + ' ' + (it.snippet.description||''));
+        const rank = short ? 1 : officialClip(it.snippet, t) + 1;   // 3 music video, 2 live, 1 short
+        if (rank > best){ best = rank; id = x.id + (short ? '|s' : vert ? '|v' : ''); }
+      });
+    }
     cache[t.id] = id;
     const keys = Object.keys(cache); if (keys.length > 800) delete cache[keys[0]];
-    LS.set('npw:yt3', JSON.stringify(cache));
+    LS.set('npw:yt4', JSON.stringify(cache));
     return id || null;
   }catch(e){ return null }
 }
@@ -686,22 +704,29 @@ window.onYouTubeIframeAPIReady = () => {
     playerVars:{autoplay:1, mute:1, controls:0, disablekb:1, fs:0, iv_load_policy:3, rel:0, playsinline:1, modestbranding:1},
     events:{
       onReady:()=>{ ytReady=true; yt.mute(); loadClip(); },
-      onError:()=>{ ytOk=false; if (S.track){ const c=clipCache(); c[S.track.id]=''; LS.set('npw:yt3',JSON.stringify(c)); } },
+      onError:()=>{ ytOk=false; if (S.track){ const c=clipCache(); c[S.track.id]=''; LS.set('npw:yt4',JSON.stringify(c)); } },
       onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING) ytOk=true; if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
     }});
 };
 /* YouTube may run an ad before the clip. The iframe API has no ad flag, so guess:
    an ad is short, a music video is roughly as long as the song. While it looks
    like an ad (or the clip hasn't started), the clip block is skipped. */
+const isShort = () => !!(S.clipId && /\|s$/.test(S.clipId));
 function ytAd(){
   try{
     if (!yt || !yt.getPlayerState) return false;
     const st = yt.getPlayerState(); if (st === -1 || st === 5) return true;  // not started yet
     const d = yt.getDuration(), want = S.track ? S.track.durationMs/1000 : 0;
-    if (d && want && d < Math.min(75, want*0.5)) return true;   // too short to be the song: ad
-    if (cfg.clipSync && d){                                      // video should run in step with the song
+    if (d && want && !isShort() && d < Math.min(75, want*0.5)) return true;   // too short to be the song: ad
+    // The clip's clock must keep moving: during an ad the clip's own time stands still.
+    const ct = yt.getCurrentTime(), now0 = Date.now();
+    if (st === 1){
+      if (ct !== ytAd.lastT){ ytAd.lastT = ct; ytAd.movedAt = now0; }
+      else if (now0 - (ytAd.movedAt||0) > 1200) return true;
+    }
+    if (cfg.clipSync && d && !isShort()){                        // video should run in step with the song
       const p = progress()/1000;
-      if (p < d && Math.abs(yt.getCurrentTime() - p) > 8){       // out of step: resync; if it won't move, it's an ad
+      if (p < d && Math.abs(ct - p) > 4){       // out of step: resync; if it won't move, it's an ad
         const now = Date.now();
         if (now - (ytAd.lastSeek||0) > 5000){ ytAd.lastSeek = now; yt.seekTo(p, true); }
         return true;
@@ -711,13 +736,13 @@ function ytAd(){
   return false;
 }
 function loadClip(){
-  ytOk = false;
+  ytOk = false; ytAd.lastT = -1;
   if (!ytReady || !S.clipId) return;
-  yt.loadVideoById({videoId:S.clipId, startSeconds: cfg.clipSync ? progress()/1000 : 0});
+  yt.loadVideoById({videoId:S.clipId.split('|')[0], startSeconds: cfg.clipSync && !isShort() ? progress()/1000 : 0});
   yt.mute();
 }
 function syncClip(){
-  if (!ytReady || !ytOk || !cfg.clipSync) return;
+  if (!ytReady || !ytOk || !cfg.clipSync || isShort()) return;
   const d = yt.getDuration ? yt.getDuration() : 0, p = progress()/1000;
   if (d && p < d) yt.seekTo(p, true);
   yt.playVideo();
@@ -773,7 +798,13 @@ function available(type){
   if (type==='artist') return !!S.artistInfo;
   if (type==='album') return !!S.albumInfo;
   if (type==='lyrics') return !!(S.lyrics && S.lyrics.lines.length);
-  if (type==='clip') return isDemo() ? !!S.clipId : !!(S.clipId && ytReady && ytOk !== false && cfg.ytKey && !ytAd());
+  if (type==='clip'){
+    if (isDemo()) return !!S.clipId;
+    if (!(S.clipId && ytReady && ytOk !== false && cfg.ytKey)) return false;
+    // A hiccup under 0.7 s (seek, buffering) doesn't throw the clip off screen; an ad lasts longer.
+    if (ytAd()){ if (!S.adSince) S.adSince = Date.now(); return S.view !== 'clip' ? false : Date.now() - S.adSince < 700; }
+    S.adSince = 0; return true;
+  }
   return false;
 }
 function chooseView(){
@@ -781,11 +812,18 @@ function chooseView(){
   if (!S.playing && !isDemo()) return 'cover';
   const remain = S.track.durationMs - progress();
   if (S.next && cfg.nextLead > 0 && remain <= cfg.nextLead*1000 && remain > 0) return 'next';
-  const seq = (cfg.sequence||[]).filter(b => available(b.type));
-  if (!seq.length) return 'cover';
+  // Walk the full loop; a block that can't be shown right now is skipped, without
+  // shifting the positions of the others.
+  const seq = cfg.sequence||[], n = seq.length;
+  if (!n) return 'cover';
   const now = performance.now();
-  let cur = seq[S.block % seq.length];
-  if (now - S.blockStart >= (cur.sec||10)*1000){ S.block = (S.block+1) % seq.length; S.blockStart = now; cur = seq[S.block]; }
+  let cur = seq[S.block % n];
+  if (!available(cur.type) || now - S.blockStart >= (cur.sec||10)*1000){
+    let k = 0;
+    do { S.block = (S.block+1) % n; cur = seq[S.block]; k++; } while (k < n && !available(cur.type));
+    if (!available(cur.type)) return 'cover';
+    S.blockStart = now; S.panStarted = false;
+  }
   S.blockSec = cur.sec||10;
   return cur.type;
 }
@@ -799,7 +837,11 @@ function show(view){
   if (view==='clip'){
     $('demo-clip').style.display = isDemo() ? 'block' : 'none';
     $('ytwrap').style.display = isDemo() ? 'none' : 'block';
-    if (!isDemo()){ syncClip(); framePan(S.blockSec||10); }
+    if (!isDemo()){
+      syncClip();
+      // pan once per block, over the time the block has left: slow and steady, no restart
+      if (!S.panStarted){ S.panStarted = true; framePan(Math.max(3, (S.blockSec||10) - (performance.now()-S.blockStart)/1000)); }
+    }
   }
   if (view==='lyrics') updateLyrics(true);
 }
@@ -807,20 +849,23 @@ function show(view){
    fixed centre crop ('center') or whole video in the middle ('fit'). */
 let panDir = 1;
 function setX(el, x, sec){
-  const tr = sec ? 'transform '+sec+'s ease-in-out' : 'none';
-  el.style.webkitTransition = sec ? '-webkit-transform '+sec+'s ease-in-out' : 'none'; el.style.transition = tr;
+  const ease = 'cubic-bezier(.45,.05,.55,.95)';          // gentle start and stop, even speed in between
+  const tr = sec ? 'transform '+sec+'s '+ease : 'none';
+  el.style.webkitTransition = sec ? '-webkit-transform '+sec+'s '+ease : 'none'; el.style.transition = tr;
   el.style.webkitTransform = 'translateX('+x+'px)'; el.style.transform = 'translateX('+x+'px)';
 }
 function framePan(sec){
   const w = $('ytwrap'), mode = cfg.clipFrame || 'pan';
-  w.classList.toggle('fit', mode==='fit');
-  if (mode !== 'pan'){ setX(w, 0, 0); return; }
+  const vert = !!(S.clipId && /\|[vs]$/.test(S.clipId));
+  w.classList.toggle('vert', vert);
+  w.classList.toggle('fit', !vert && mode==='fit');
+  if (vert || mode !== 'pan'){ setX(w, 0, 0); return; }   // vertical video already fills the screen
   const hidden = 3414*1.12 - 1080;                       // video width wider than the screen
-  const pct = Math.max(0, Math.min(100, cfg.clipPan == null ? 60 : +cfg.clipPan)) / 100;
+  const pct = Math.max(0, Math.min(100, cfg.clipPan == null ? 35 : +cfg.clipPan)) / 100;
   const amp = hidden/2 * pct;
   setX(w, panDir*amp, 0);                                // start: left part of the video (panDir 1)
   void w.offsetWidth;                                    // commit start position before animating
-  setX(w, -panDir*amp, Math.max(2, sec));                // glide to the other side over the block
+  setX(w, -panDir*amp, sec);                             // glide to the other side over the whole block
   panDir = -panDir;                                      // next time go back the other way
 }
 function fmt(ms){ const s=Math.max(0,Math.round(ms/1000)); return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }

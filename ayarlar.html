@@ -173,7 +173,7 @@ function fill(c){
   $('orient').value = c.orientation || 'portrait';
   $('sync').checked = c.clipSync !== false;
   $('frame').value = c.clipFrame || 'pan';
-  $('pan').value = c.clipPan != null ? c.clipPan : 60;
+  $('pan').value = c.clipPan != null ? c.clipPan : 35;
   panUi();
 }
 function panUi(){

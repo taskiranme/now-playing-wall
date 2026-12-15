@@ -36,5 +36,5 @@
   "showNextBar": true,
   "clipSync": true,
   "clipFrame": "pan",
-  "clipPan": 60
+  "clipPan": 35
 }
