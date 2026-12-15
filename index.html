@@ -288,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v17';
+const BUILD = 'v18';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -336,7 +336,10 @@ async function loadRemoteConfig(){
     remoteSig = txt; remoteCfg = JSON.parse(txt);
     let local = {}; try{ local = JSON.parse(LS.get('npw:cfg')||'{}') }catch(e){}
     ['clientId','ytKey'].forEach(k => { if (!local[k]) delete local[k]; });
-    if (LS.get('npw:ghToken')) SHARED.forEach(k => delete local[k]);
+    // config.json wins for shared settings. Only a deliberate "this computer only" save
+    // (S panel without GitHub key) may override it; old stored configs (e.g. from an
+    // early TV link) no longer freeze the TV on an outdated loop.
+    if (!local._localOnly || LS.get('npw:ghToken')) SHARED.forEach(k => delete local[k]);
     cfg = Object.assign({}, DEFAULTS, remoteCfg, local);
     fit(); S.view = null; renderMeta();
   }catch(e){}
@@ -967,7 +970,7 @@ async function saveSettings(){
   if (res === 'ok'){
     const local = {}; ['clientId','ytKey','demo'].forEach(k => local[k] = cfg[k]);   // this computer follows the shared file
     LS.set('npw:cfg', JSON.stringify(local));
-  } else LS.set('npw:cfg', JSON.stringify(cfg));
+  } else LS.set('npw:cfg', JSON.stringify(Object.assign({}, cfg, {_localOnly:true})));
   $('settings').classList.remove('open'); fit();
   if (old.demo !== cfg.demo || old.clientId !== cfg.clientId){ S.track=null; S.next=null; S.view=null; }
   if (cfg.ytKey && !isDemo()) loadYTApi();
