@@ -60,7 +60,7 @@ a{color:#ffa37f}
   <div id="editor" class="hide">
     <section class="card">
       <h2>Ekran döngüsü</h2>
-      <p class="dim" style="margin:0 0 12px;font-size:14px">Şarkı çalarken bu bloklar sırayla döner. Klip ya da söz bulunamazsa o blok atlanır.</p>
+      <p class="dim" style="margin:0 0 12px;font-size:14px">Şarkı çalarken bu bloklar sırayla döner. Klip, söz ya da bilgi bulunamazsa o blok atlanır.</p>
       <div id="seq"></div>
       <button id="add">+ Blok ekle</button>
     </section>
@@ -108,7 +108,7 @@ a{color:#ffa37f}
 <script>
 var OWNER = 'taskiranme', REPO = 'now-playing-wall', PATH = 'config.json', BRANCH = 'main';
 var API = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH;
-var TYPES = {clip:'Klip', lyrics:'Şarkı sözü', cover:'Albüm kapağı'};
+var TYPES = {clip:'Klip', lyrics:'Şarkı sözü', artist:'Sanatçı bilgisi', cover:'Albüm kapağı', album:'Albüm bilgisi'};
 var KEY = 'npw:ghToken';
 var $ = function(id){ return document.getElementById(id); };
 var sha = null, current = {};

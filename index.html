@@ -69,8 +69,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
   flex-direction:column;justify-content:flex-end;background:linear-gradient(transparent,rgba(0,0,0,.85))}
 
 /* shared type */
-.title{font-weight:850;font-variation-settings:"wdth" 78;line-height:.95;letter-spacing:-.01em;
-  font-size:104px;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.title{font-weight:850;font-variation-settings:"wdth" 78;line-height:1.06;letter-spacing:-.01em;
+  font-size:104px;margin:0;padding-bottom:.1em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .artist{font-size:46px;font-weight:500;color:var(--dim);margin-top:22px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kicker{font-family:var(--mono);font-size:26px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent)}
@@ -92,6 +92,35 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
   box-shadow:0 60px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06)}
 #cover-txt{width:900px;margin-top:70px}
 #cover-album{font-family:var(--mono);font-size:26px;letter-spacing:.08em;color:var(--dim);margin-top:26px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* artist */
+#p-artist{overflow:hidden}
+#art-img{position:absolute;top:0;left:0;width:1080px;height:1180px;object-fit:cover;
+  -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+#art-txt{position:absolute;left:80px;right:80px;bottom:250px}
+#art-name{font-size:120px}
+#art-genres{font-family:var(--mono);font-size:26px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:14px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bio{font-size:38px;line-height:1.38;color:rgba(245,241,232,.82);margin-top:36px;
+  display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+#art-bio{-webkit-line-clamp:8}
+/* album */
+#p-album{padding:230px 80px 0}
+#alb-head{display:flex;align-items:flex-end}
+#alb-img{width:380px;height:380px;flex:none;object-fit:cover;border-radius:8px;margin-right:50px;box-shadow:0 40px 80px rgba(0,0,0,.6)}
+#alb-name{font-size:78px;-webkit-line-clamp:3}
+#alb-meta{font-family:var(--mono);font-size:26px;letter-spacing:.08em;color:var(--dim);margin-top:18px}
+#alb-bio{-webkit-line-clamp:4;font-size:34px;margin-top:44px}
+#alb-list{margin-top:44px}
+#alb-list .tr{display:flex;align-items:baseline;font-size:38px;line-height:1.2;padding:10px 0;color:rgba(245,241,232,.5);
+  border-bottom:1px solid rgba(255,255,255,.07)}
+#alb-list .tr b{font-family:var(--mono);font-weight:400;font-size:26px;width:70px;flex:none}
+#alb-list .tr span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#alb-list .tr i{font-family:var(--mono);font-style:normal;font-size:26px;margin-left:24px}
+#alb-list .tr.on{color:var(--fg);font-weight:700}
+#alb-list .tr.on b{color:var(--accent)}
+#alb-copy{position:absolute;left:80px;right:80px;bottom:240px;font-family:var(--mono);font-size:22px;color:var(--faint);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* next */
@@ -156,6 +185,18 @@ body.mouse #gear{opacity:1}
   <section class="panel" id="p-cover">
     <img id="cover-img" alt="">
     <div id="cover-txt"><h1 class="title" id="cover-title"></h1><div class="artist" id="cover-artist"></div><div id="cover-album"></div></div>
+  </section>
+
+  <section class="panel" id="p-artist">
+    <img id="art-img" alt="">
+    <div id="art-txt"><div class="kicker" id="art-k"></div><h1 class="title" id="art-name"></h1><div id="art-genres"></div><div class="bio" id="art-bio"></div></div>
+  </section>
+
+  <section class="panel" id="p-album">
+    <div id="alb-head"><img id="alb-img" alt=""><div style="min-width:0"><div class="kicker" id="alb-k"></div><h1 class="title" id="alb-name"></h1><div id="alb-meta"></div></div></div>
+    <div class="bio" id="alb-bio"></div>
+    <div id="alb-list"></div>
+    <div id="alb-copy"></div>
   </section>
 
   <section class="panel" id="p-next">
@@ -241,7 +282,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v10';
+const BUILD = 'v11';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -249,9 +290,11 @@ const DEFAULTS = {
 };
 const TXT = {
   tr:{now:'Şimdi çalıyor', next:'Sıradaki', nextBig:'Sıradaki<br>şarkı', nextK:'Next song', in:'başlıyor', paused:'Müzik duraklatıldı', idle:'Şu an bir şey çalmıyor',
-      types:{clip:'Klip',lyrics:'Şarkı sözü',cover:'Albüm kapağı'}},
+      types:{clip:'Klip',lyrics:'Şarkı sözü',cover:'Albüm kapağı',artist:'Sanatçı bilgisi',album:'Albüm bilgisi'},
+      artistK:'Sanatçı', albumK:{album:'Albüm',single:'Single',compilation:'Derleme'}, songs:'şarkı', min:'dk'},
   en:{now:'Now playing', next:'Next up', nextBig:'Next<br>song', nextK:'Sıradaki şarkı', in:'starts in', paused:'Music paused', idle:'Nothing playing',
-      types:{clip:'Clip',lyrics:'Lyrics',cover:'Album cover'}}
+      types:{clip:'Clip',lyrics:'Lyrics',cover:'Album cover',artist:'Artist info',album:'Album info'},
+      artistK:'Artist', albumK:{album:'Album',single:'Single',compilation:'Compilation'}, songs:'tracks', min:'min'}
 };
 function loadConfig(){
   const qp = new URLSearchParams(location.search);
@@ -385,7 +428,9 @@ function mapTrack(it){
     id:it.id || it.uri, title:it.name, artists:(it.artists||[]).map(a=>a.name),
     album:it.album ? it.album.name : '', year:it.album && it.album.release_date ? it.album.release_date.slice(0,4) : '',
     cover:it.album && it.album.images && it.album.images[0] ? it.album.images[0].url : '',
-    durationMs:it.duration_ms||0
+    durationMs:it.duration_ms||0,
+    artistId:it.artists && it.artists[0] ? it.artists[0].id : '', albumId:it.album ? it.album.id : '',
+    trackNo:it.track_number||0, disc:it.disc_number||1
   };
 }
 
@@ -414,13 +459,110 @@ async function refreshQueue(){
 }
 
 function onTrackChange(t){
-  S.track = t; S.lyrics = null; S.clipId = null;
+  S.track = t; S.lyrics = null; S.clipId = null; S.artistInfo = null; S.albumInfo = null;
   S.block = 0; S.blockStart = performance.now(); S.view = null;
   renderMeta();
   if (!isDemo()){
     S.lastQueue = 0; refreshQueue();
     fetchLyrics(t).then(L => { if (S.track===t){ S.lyrics=L; buildLyrics(); } });
     if (cfg.ytKey) fetchClip(t).then(id => { if (S.track===t){ S.clipId=id; loadClip(); } });
+    fetchArtistInfo(t).then(a => { if (S.track===t){ S.artistInfo=a; renderInfo(); } });
+    fetchAlbumInfo(t).then(a => { if (S.track===t){ S.albumInfo=a; renderInfo(); } });
+  }
+}
+
+/* ============================================================
+   ARTIST / ALBUM INFO — Spotify for photo, genres, tracklist;
+   Wikipedia for the short text, found through Wikidata's exact
+   Spotify ID (P1902 artist, P2205 album), so no wrong-person matches.
+   ============================================================ */
+const infoCache = {};
+function infoGet(k){ if (k in infoCache) return infoCache[k]; try{ const v = LS.get('npw:info:'+k); return v ? JSON.parse(v) : undefined; }catch(e){ return undefined; } }
+function infoSet(k, v){ infoCache[k] = v; try{ localStorage.setItem('npw:info:'+k, JSON.stringify(v)); }catch(e){} }
+function firstSentences(txt, max){
+  if (!txt || txt.length <= max) return txt || '';
+  const cut = txt.slice(0, max), i = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'));
+  return i > max*0.4 ? cut.slice(0, i+1) : cut.replace(/\s+\S*$/,'') + '…';
+}
+async function wikiText(prop, spotifyId){
+  const key = 'wiki:' + prop + ':' + spotifyId + ':' + cfg.lang;
+  const c = infoGet(key); if (c !== undefined) return c;
+  let out = '';
+  try{
+    const W = 'https://www.wikidata.org/w/api.php?origin=*&format=json&';
+    const s = await (await fetch(W + 'action=query&list=search&srlimit=1&srsearch=' + encodeURIComponent('haswbstatement:'+prop+'='+spotifyId))).json();
+    const q = s.query && s.query.search && s.query.search[0] ? s.query.search[0].title : '';
+    if (q){
+      const e = await (await fetch(W + 'action=wbgetentities&props=sitelinks&sitefilter=trwiki|enwiki&ids=' + q)).json();
+      const links = (e.entities && e.entities[q] && e.entities[q].sitelinks) || {};
+      const order = cfg.lang === 'en' ? ['en','tr'] : ['tr','en'];
+      for (let i = 0; i < order.length && !out; i++){
+        const l = links[order[i] + 'wiki']; if (!l) continue;
+        const r = await fetch('https://' + order[i] + '.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(l.title.replace(/ /g,'_')));
+        if (r.ok){ const j = await r.json(); if (j.type !== 'disambiguation') out = (j.extract || '').trim(); }
+      }
+    }
+  }catch(e){ return ''; }   // network trouble: try again next time
+  infoSet(key, out); return out;
+}
+async function fetchArtistInfo(t){
+  if (!t.artistId) return null;
+  const key = 'artist:' + t.artistId;
+  let a = infoGet(key);
+  if (a === undefined){
+    const r = await sp('/artists/' + t.artistId); if (!r || !r.ok) return null;
+    const j = await r.json().catch(()=>null); if (!j) return null;
+    a = {name:j.name, image:j.images && j.images[0] ? j.images[0].url : '', genres:(j.genres||[]).slice(0,3)};
+    infoSet(key, a);
+  }
+  a = Object.assign({}, a, {bio: firstSentences(await wikiText('P1902', t.artistId), 520)});
+  return (a.image || a.bio) ? a : null;
+}
+async function fetchAlbumInfo(t){
+  if (!t.albumId) return null;
+  const key = 'album:' + t.albumId;
+  let a = infoGet(key);
+  if (a === undefined){
+    const r = await sp('/albums/' + t.albumId); if (!r || !r.ok) return null;
+    const j = await r.json().catch(()=>null); if (!j) return null;
+    const items = (j.tracks && j.tracks.items) || [];
+    a = {name:j.name, type:j.album_type||'album', year:(j.release_date||'').slice(0,4), total:j.total_tracks||items.length,
+         cover:j.images && j.images[0] ? j.images[0].url : '',
+         ms:items.reduce((n,x)=>n+(x.duration_ms||0),0),
+         tracks:items.map(x=>({id:x.id, n:x.track_number, d:x.disc_number||1, name:x.name, ms:x.duration_ms||0})),
+         copy:(j.copyrights||[]).map(c=>c.text).find(Boolean) || ''};
+    infoSet(key, a);
+  }
+  a = Object.assign({}, a, {bio: firstSentences(await wikiText('P2205', t.albumId), 300)});
+  return (a.total > 1 || a.bio) ? a : null;   // a lone single with nothing to say: skip the block
+}
+function renderInfo(){
+  const L = T(), a = S.artistInfo, b = S.albumInfo, t = S.track;
+  $('art-k').textContent = L.artistK; $('alb-k').textContent = b ? (L.albumK[b.type] || L.albumK.album) : '';
+  if (a){
+    $('art-img').src = a.image || (t && t.cover) || ''; $('art-img').style.display = (a.image || (t && t.cover)) ? '' : 'none';
+    sizeTitle($('art-name'), a.name, 130, 96);
+    $('art-genres').textContent = (a.genres||[]).join(' · ');
+    $('art-bio').textContent = a.bio || '';
+  }
+  if (b && t){
+    $('alb-img').src = b.cover || t.cover || '';
+    sizeTitle($('alb-name'), b.name, 84, 64);
+    const mins = Math.round(b.ms/60000);
+    $('alb-meta').textContent = [b.year, b.total + ' ' + L.songs, mins ? mins + ' ' + L.min : ''].filter(Boolean).join(' · ');
+    $('alb-bio').textContent = b.bio || ''; $('alb-bio').style.display = b.bio ? '' : 'none';
+    $('alb-copy').textContent = b.copy || '';
+    const list = $('alb-list'); list.innerHTML = '';
+    const tr = b.tracks || [], multiDisc = tr.some(x => x.d > 1);
+    let cur = tr.findIndex(x => x.id === t.id); if (cur < 0) cur = tr.findIndex(x => x.n === t.trackNo && x.d === t.disc);
+    const room = b.bio ? 7 : 11, start = Math.max(0, Math.min(tr.length - room, cur - Math.floor(room/2)));
+    if (tr.length > 1) tr.slice(start, start + room).forEach((x, k) => {
+      const d = document.createElement('div'); d.className = 'tr' + (start + k === cur ? ' on' : '');
+      const n = document.createElement('b'); n.textContent = (multiDisc ? x.d + '.' : '') + x.n;
+      const nm = document.createElement('span'); nm.textContent = x.name;
+      const tm = document.createElement('i'); tm.textContent = fmt(x.ms);
+      d.appendChild(n); d.appendChild(nm); d.appendChild(tm); list.appendChild(d);
+    });
   }
 }
 
@@ -610,6 +752,10 @@ function demoTick(){
     S.lyrics = {synced:true, lines:d.lyr.map((text,k)=>({t:3 + k*step, text}))};
     S.clipId = 'demo';
     buildLyrics();
+    S.artistInfo = {name:d.artists[0], image:'', genres:['demo','indie'], bio:d.artists[0] + ' için örnek sanatçı açıklaması. Gerçek modda bu alana Wikipedia\'dan kısa bir özet gelir; fotoğraf da Spotify\'dan alınır.'};
+    S.albumInfo = {name:d.album, type:'album', year:d.year, total:DEMO.length, cover:S.track.cover, ms:DEMO.length*dur, copy:'℗ ' + d.year + ' Demo Records',
+      bio:'', tracks:DEMO.map((x,k)=>({id:x.id, n:k+1, d:1, name:x.title, ms:x.durationMs}))};
+    renderInfo();
   }
 }
 
@@ -618,6 +764,8 @@ function demoTick(){
    ============================================================ */
 function available(type){
   if (type==='cover') return !!S.track;
+  if (type==='artist') return !!S.artistInfo;
+  if (type==='album') return !!S.albumInfo;
   if (type==='lyrics') return !!(S.lyrics && S.lyrics.lines.length);
   if (type==='clip') return isDemo() ? !!S.clipId : !!(S.clipId && ytReady && ytOk !== false && cfg.ytKey && !ytAd());
   return false;
@@ -638,7 +786,7 @@ function chooseView(){
 function show(view){
   if (view === S.view) return;
   S.view = view;
-  ['clip','lyrics','cover','next','idle'].forEach(v => $('p-'+v).classList.toggle('on', v===view));
+  ['clip','lyrics','cover','artist','album','next','idle'].forEach(v => $('p-'+v).classList.toggle('on', v===view));
   $('lyr-meta-wrap').classList.toggle('on', view==='lyrics');
   $('footer').classList.toggle('hide-next', view==='next' || !cfg.showNextBar || !S.next);
   $('footer').style.display = view==='idle' ? 'none' : '';
@@ -685,6 +833,7 @@ function renderMeta(){
     $('cover-album').textContent = [t.album, t.year].filter(Boolean).join(' · ');
     $('lyr-meta').textContent = t.title + ' — ' + a;
     if (t.cover){ $('cover-img').src = t.cover; $('bg').style.backgroundImage = `url("${t.cover}")`; }
+    renderInfo();
   }
   if (n){
     sizeTitle($('next-title'), n.title, 80, 60); $('next-artist').textContent = n.artists.join(', ');
@@ -714,7 +863,7 @@ function render(){
 function seqRow(b){
   const row = document.createElement('div'); row.className='row';
   const sel = document.createElement('select');
-  ['clip','lyrics','cover'].forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=TXT.tr.types[t]; if (t===b.type) o.selected=true; sel.appendChild(o); });
+  ['clip','lyrics','artist','cover','album'].forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=TXT.tr.types[t]; if (t===b.type) o.selected=true; sel.appendChild(o); });
   const num = document.createElement('input'); num.type='number'; num.min=3; num.max=120; num.value=b.sec;
   const up = document.createElement('button'); up.textContent='↑'; up.onclick=()=>{ if (row.previousSibling) row.parentNode.insertBefore(row,row.previousSibling); };
   const del = document.createElement('button'); del.textContent='✕'; del.onclick=()=>row.remove();

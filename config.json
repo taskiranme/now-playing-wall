@@ -18,6 +18,18 @@
     {
       "type": "lyrics",
       "sec": 15
+    },
+    {
+      "type": "artist",
+      "sec": 10
+    },
+    {
+      "type": "album",
+      "sec": 10
+    },
+    {
+      "type": "lyrics",
+      "sec": 15
     }
   ],
   "nextLead": 20,
