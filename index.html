@@ -49,6 +49,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 #next-mini span{color:var(--accent);letter-spacing:.18em;margin-right:16px}
 #time{color:var(--dim);flex:none;margin-left:30px}
 #footer.hide-next #next-mini{visibility:hidden}
+#build{position:absolute;right:14px;bottom:8px;z-index:21;font:12px var(--mono);color:rgba(245,241,232,.22)}
 
 /* clip */
 #ytwrap{position:absolute;top:0;bottom:0;left:50%;width:3414px;margin-left:-1707px;pointer-events:none;-webkit-transform:translateX(0);transform:translateX(0)}
@@ -212,6 +213,7 @@ body.mouse #gear{opacity:1}
   </section>
 
   <div id="grain"></div>
+  <div id="build"></div>
   <header id="header"><div id="venue"></div><div id="live"><i></i><span id="live-txt"></span></div></header>
   <footer id="footer"><div id="bar"><b></b></div><div id="foot-row"><div id="next-mini"><span id="next-mini-k"></span><em id="next-mini-t" style="font-style:normal"></em></div><div id="time"></div></div></footer>
 </div>
@@ -286,7 +288,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v16';
+const BUILD = 'v17';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -900,7 +902,7 @@ function render(){
   if (S.track){
     const p = progress();
     $('bar').firstElementChild.style.width = (p / S.track.durationMs * 100).toFixed(2) + '%';
-    $('time').textContent = fmt(p) + ' / ' + fmt(S.track.durationMs) + '  ' + BUILD;   // version visible on the TV
+    $('time').textContent = fmt(p) + ' / ' + fmt(S.track.durationMs);
     if (v==='lyrics') updateLyrics();
     if (v==='next') $('next-count').textContent = T().in.toUpperCase() + '  ' + fmt(S.track.durationMs - p);
   }
@@ -1017,6 +1019,7 @@ function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block';
   fit(); renderMeta();
   await handleCallback();
   if (cfg.ytKey && !isDemo()) loadYTApi();
+  $('build').textContent = BUILD;
   loadRemoteConfig(); setInterval(loadRemoteConfig, 60000);
   poll(); setInterval(poll, 500);
   (function loop(){ render(); requestAnimationFrame(loop); })();
