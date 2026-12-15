@@ -35,10 +35,24 @@ ol{padding-left:20px;margin:8px 0}
 ol li{margin:6px 0}
 a{color:#ffa37f}
 .hide{display:none}
+#pwgate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px}
+#pwgate.open{display:flex}
+#pwgate .pw{background:#17161a;color:#eee;border-radius:14px;padding:22px;width:min(360px,100%);font:15px/1.45 system-ui,sans-serif}
+#pwgate h3{margin:0 0 12px;font-size:18px}
+#pwgate input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #33313a;background:#0f0e12;color:#fff;font:inherit;box-sizing:border-box}
+#pwgate button{margin-top:12px;padding:10px 16px;border-radius:9px;border:0;font:600 14px system-ui,sans-serif;cursor:pointer;background:#2a2930;color:#fff}
+#pwgate button.primary{background:#ff5a1f}
+#pw-msg{color:#ff7b6b;font-size:14px;margin-top:8px;min-height:1em}
+
 </style>
 </head>
 <body>
-<main>
+<div id="pwgate"><div class="pw"><h3>Ayarlar şifresi</h3>
+  <input type="password" id="pw-in" placeholder="Şifre" autocomplete="current-password">
+  <div id="pw-msg"></div>
+  <button class="primary" id="pw-ok">Aç</button>
+</div></div>
+<main class="hide" id="main">
   <h1>Ayarlar</h1>
   <p class="sub">Burada kaydettiğin ayarlar 1-2 dakika içinde televizyona kendiliğinden yansır.</p>
 
@@ -110,6 +124,32 @@ var OWNER = 'taskiranme', REPO = 'now-playing-wall', PATH = 'config.json', BRANC
 var API = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH;
 var TYPES = {clip:'Klip', lyrics:'Şarkı sözü', artist:'Sanatçı bilgisi', cover:'Albüm kapağı', album:'Albüm bilgisi'};
 var KEY = 'npw:ghToken';
+/* ---------- settings password ----------
+   Only a SHA-256 fingerprint of the password is stored here, never the password.
+   Once entered, this browser tab stays unlocked until it is closed. */
+var PASS_HASH = '__PASS_HASH__';
+function passHash(p){
+  var data = new TextEncoder().encode('npw-settings:' + p);
+  return crypto.subtle.digest('SHA-256', data).then(function(b){
+    return Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+function unlocked(){ try { return sessionStorage.getItem('npw:unlocked') === PASS_HASH; } catch(e){ return false; } }
+function askPassword(then){
+  if (unlocked()) return then();
+  var box = document.getElementById('pwgate');
+  box.classList.add('open'); var inp = document.getElementById('pw-in'), msg = document.getElementById('pw-msg');
+  inp.value = ''; msg.textContent = ''; setTimeout(function(){ inp.focus(); }, 50);
+  function go(){
+    passHash(inp.value).then(function(h){
+      if (h === PASS_HASH){ try { sessionStorage.setItem('npw:unlocked', PASS_HASH); } catch(e){} box.classList.remove('open'); then(); }
+      else { msg.textContent = 'Şifre yanlış.'; inp.select(); }
+    });
+  }
+  document.getElementById('pw-ok').onclick = go;
+  inp.onkeydown = function(e){ if (e.key === 'Enter') go(); if (e.key === 'Escape') box.classList.remove('open'); };
+  var c = document.getElementById('pw-cancel'); if (c) c.onclick = function(){ box.classList.remove('open'); };
+}
 var $ = function(id){ return document.getElementById(id); };
 var sha = null, current = {};
 
@@ -244,6 +284,8 @@ $('forget').onclick = function(){
   location.reload();
 };
 
+function start(){
+$('main').classList.remove('hide');
 if (token()) {
   load().catch(function(e){
     if (e.status === 401){ try { localStorage.removeItem(KEY); } catch(x){} $('setup').classList.remove('hide'); say($('tok-msg'), explain(e), 'err'); }
@@ -252,6 +294,8 @@ if (token()) {
 } else {
   $('setup').classList.remove('hide');
 }
+}
+askPassword(start);
 </script>
 </body>
 </html>

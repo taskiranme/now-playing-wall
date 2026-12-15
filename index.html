@@ -153,6 +153,14 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 body.mouse #gear{opacity:1}
 #toast{position:fixed;left:18px;bottom:18px;z-index:50;font:13px var(--mono);background:rgba(0,0,0,.7);
   color:#fff;padding:8px 12px;border-radius:8px;max-width:70vw;display:none}
+#pwgate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:90;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px}
+#pwgate.open{display:flex}
+#pwgate .pw{background:#17161a;color:#eee;border-radius:14px;padding:22px;width:min(360px,100%);font:15px/1.45 system-ui,sans-serif}
+#pwgate h3{margin:0 0 12px;font-size:18px}
+#pwgate input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid #33313a;background:#0f0e12;color:#fff;font:inherit;box-sizing:border-box}
+#pwgate button{margin-top:12px;padding:10px 16px;border-radius:9px;border:0;font:600 14px system-ui,sans-serif;cursor:pointer;background:#2a2930;color:#fff}
+#pwgate button.primary{background:#ff5a1f}
+#pw-msg{color:#ff7b6b;font-size:14px;margin-top:8px;min-height:1em}
 #settings{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px}
 #settings.open{display:flex}
 .sheet{background:#17161a;color:#eee;width:min(560px,100%);max-height:100%;overflow:auto;border-radius:14px;
@@ -226,6 +234,11 @@ body.mouse #gear{opacity:1}
 <button id="gear" title="Ayarlar (S)">⚙ Ayarlar</button>
 <div id="toast"></div>
 
+<div id="pwgate"><div class="pw"><h3>Ayarlar şifresi</h3>
+  <input type="password" id="pw-in" placeholder="Şifre" autocomplete="current-password">
+  <div id="pw-msg"></div>
+  <button class="primary" id="pw-ok">Aç</button> <button id="pw-cancel">Vazgeç</button>
+</div></div>
 <div id="settings">
   <div class="sheet">
     <h2>Video wall ayarları</h2>
@@ -293,7 +306,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v27';
+const BUILD = 'v28';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -1031,6 +1044,32 @@ function seqRow(b){
   const del = document.createElement('button'); del.textContent='✕'; del.onclick=()=>row.remove();
   row.append(sel,num,up,down,del); return row;
 }
+/* ---------- settings password ----------
+   Only a SHA-256 fingerprint of the password is stored here, never the password.
+   Once entered, this browser tab stays unlocked until it is closed. */
+var PASS_HASH = '__PASS_HASH__';
+function passHash(p){
+  var data = new TextEncoder().encode('npw-settings:' + p);
+  return crypto.subtle.digest('SHA-256', data).then(function(b){
+    return Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+function unlocked(){ try { return sessionStorage.getItem('npw:unlocked') === PASS_HASH; } catch(e){ return false; } }
+function askPassword(then){
+  if (unlocked()) return then();
+  var box = document.getElementById('pwgate');
+  box.classList.add('open'); var inp = document.getElementById('pw-in'), msg = document.getElementById('pw-msg');
+  inp.value = ''; msg.textContent = ''; setTimeout(function(){ inp.focus(); }, 50);
+  function go(){
+    passHash(inp.value).then(function(h){
+      if (h === PASS_HASH){ try { sessionStorage.setItem('npw:unlocked', PASS_HASH); } catch(e){} box.classList.remove('open'); then(); }
+      else { msg.textContent = 'Şifre yanlış.'; inp.select(); }
+    });
+  }
+  document.getElementById('pw-ok').onclick = go;
+  inp.onkeydown = function(e){ if (e.key === 'Enter') go(); if (e.key === 'Escape') box.classList.remove('open'); };
+  var c = document.getElementById('pw-cancel'); if (c) c.onclick = function(){ box.classList.remove('open'); };
+}
 function openSettings(){
   $('s-client').value = cfg.clientId; $('s-yt').value = cfg.ytKey; $('s-venue').value = cfg.venue;
   $('s-orient').value = cfg.orientation; $('s-lang').value = cfg.lang; $('s-lead').value = cfg.nextLead;
@@ -1081,7 +1120,7 @@ async function saveSettings(){
       : res === 'err' ? 'Sadece bu bilgisayarda kaydedildi: GitHub\'a yazılamadı. Anahtarı ayarlar.html\'de kontrol et.'
       : 'Sadece bu bilgisayarda kaydedildi. Televizyona da gitmesi için bir kez ayarlar.html\'de anahtar tanıt.');
 }
-$('gear').onclick = openSettings;
+$('gear').onclick = () => askPassword(openSettings);
 $('s-close').onclick = () => $('settings').classList.remove('open');
 $('s-save').onclick = saveSettings;
 $('s-add').onclick = () => $('s-seq').appendChild(seqRow({type:'cover',sec:10}));
@@ -1106,7 +1145,7 @@ $('s-tv').onclick = async () => {
 };
 addEventListener('keydown', e => {
   if (e.target.tagName==='INPUT') return;
-  if (e.key==='s' || e.key==='S') $('settings').classList.contains('open') ? $('settings').classList.remove('open') : openSettings();
+  if (e.key==='s' || e.key==='S') $('settings').classList.contains('open') ? $('settings').classList.remove('open') : askPassword(openSettings);
   if (e.key==='f' || e.key==='F'){ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}); }
   if (e.key==='ArrowRight'){ S.block++; S.blockStart = performance.now(); }
 });
