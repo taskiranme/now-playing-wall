@@ -47,11 +47,9 @@ a{color:#ffa37f}
     <h2>İlk kurulum: kaydetme anahtarı</h2>
     <p class="dim" style="margin-top:0">Ayarları kaydetmek için bu cihaza bir kez GitHub anahtarı tanıtman gerekiyor. Anahtar sadece bu cihazda saklanır. Anahtarı olmayan biri sayfayı açsa bile hiçbir şeyi değiştiremez.</p>
     <ol>
-      <li><a id="tok-link" target="_blank" rel="noopener">Bu linke tıkla</a> ve GitHub'a giriş yap.</li>
-      <li><b>Expiration</b> alanından <b>No expiration</b> seç (ya da 1 yıl).</li>
-      <li><b>Repository access</b> bölümünde <b>Only select repositories</b> seç ve <b>now-playing-wall</b>'ı işaretle.</li>
-      <li><b>Permissions</b> altında <b>Contents</b> iznini <b>Read and write</b> yap.</li>
-      <li>En alttaki <b>Generate token</b>'a bas, çıkan <code>github_pat_...</code> ile başlayan kodu kopyala.</li>
+      <li><a id="tok-link" target="_blank" rel="noopener">Bu linke tıkla</a>. Ad, süre ve izin zaten doldurulmuş gelir.</li>
+      <li><b>Repository access</b> bölümünde <b>Only select repositories</b>'e tıkla ve listeden <b>now-playing-wall</b>'ı seç.</li>
+      <li>En alttaki yeşil <b>Generate token</b> düğmesine bas. Çıkan <code>github_pat_...</code> kodunu kopyalayıp aşağıya yapıştır.</li>
     </ol>
     <label for="tok">Kodu buraya yapıştır</label>
     <input type="password" id="tok" placeholder="github_pat_..." autocomplete="off">
@@ -117,7 +115,7 @@ var sha = null, current = {};
 
 $('tok-link').href = 'https://github.com/settings/personal-access-tokens/new?name=' +
   encodeURIComponent('Now Playing Wall ayarlar') + '&description=' +
-  encodeURIComponent('ayarlar.html sayfasinin config.json kaydetmesi icin') + '&contents=write';
+  encodeURIComponent('ayarlar.html sayfasinin config.json kaydetmesi icin') + '&target_name=taskiranme&expires_in=none&contents=write';
 
 function token(){ try { return localStorage.getItem(KEY); } catch(e){ return null; } }
 function say(el, text, cls){ el.textContent = text; el.className = cls || ''; }
