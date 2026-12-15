@@ -86,6 +86,16 @@ a{color:#ffa37f}
         <option value="cw">Yatay çıkış, 90° saat yönünde çevir</option>
         <option value="ccw">Yatay çıkış, 90° saat yönü tersine çevir</option>
       </select>
+      <label for="frame">Klip kadrajı (klipler yatay, ekran dikey)</label>
+      <select id="frame">
+        <option value="pan">Soldan sağa yavaş kayma</option>
+        <option value="center">Ortadan sabit kırp</option>
+        <option value="fit">Klibin tamamı ortada, arkada bulanık kapak</option>
+      </select>
+      <div id="pan-wrap">
+        <label for="pan">Kayma genişliği: <span id="pan-val"></span></label>
+        <input type="range" id="pan" min="10" max="100" step="5" style="width:100%">
+      </div>
       <div class="chk"><input type="checkbox" id="sync"><span>Klibi şarkının o anki saniyesinden oynat</span></div>
     </section>
 
@@ -164,7 +174,16 @@ function fill(c){
   $('lang').value = c.lang || 'tr';
   $('orient').value = c.orientation || 'portrait';
   $('sync').checked = c.clipSync !== false;
+  $('frame').value = c.clipFrame || 'pan';
+  $('pan').value = c.clipPan != null ? c.clipPan : 60;
+  panUi();
 }
+function panUi(){
+  $('pan-wrap').style.display = $('frame').value === 'pan' ? '' : 'none';
+  var v = +$('pan').value;
+  $('pan-val').textContent = v <= 35 ? 'hafif' : v <= 70 ? 'orta' : 'geniş (kenardan kenara)';
+}
+$('frame').onchange = panUi; $('pan').oninput = panUi;
 
 function collect(){
   var c = JSON.parse(JSON.stringify(current)); // keep any keys this page doesn't know
@@ -177,6 +196,8 @@ function collect(){
   c.nextLead = Math.max(0, Math.round(+$('lead').value || 0));
   c.showNextBar = $('nextbar').checked;
   c.clipSync = $('sync').checked;
+  c.clipFrame = $('frame').value;
+  c.clipPan = +$('pan').value;
   return c;
 }
 

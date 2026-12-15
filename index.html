@@ -51,7 +51,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--fg);
 #footer.hide-next #next-mini{visibility:hidden}
 
 /* clip */
-#ytwrap{position:absolute;top:0;bottom:0;left:50%;width:3414px;margin-left:-1707px;pointer-events:none}
+#ytwrap{position:absolute;top:0;bottom:0;left:50%;width:3414px;margin-left:-1707px;pointer-events:none;-webkit-transform:translateX(0);transform:translateX(0)}
+#ytwrap.fit{top:656px;bottom:auto;height:608px;width:1080px;margin-left:-540px;box-shadow:0 40px 120px rgba(0,0,0,.7)}
+#ytwrap.fit iframe,#ytwrap.fit #yt{-webkit-transform:none;transform:none}
 #ytwrap iframe,#yt{width:100%;height:100%;transform:scale(1.12)}
 #demo-clip{position:absolute;top:0;right:0;bottom:0;left:0;display:none;overflow:hidden;background:#111}
 #demo-clip .blob{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(120px);opacity:.8}
@@ -209,6 +211,13 @@ body.mouse #gear{opacity:1}
     <select id="s-lang"><option value="tr">Türkçe</option><option value="en">English</option></select>
 
     <div class="chk"><input type="checkbox" id="s-nextbar"> <span>Altta sürekli "sıradaki" bandı</span></div>
+    <label>Klip kadrajı (yatay klip, dikey ekran)</label>
+    <select id="s-frame">
+      <option value="pan">Soldan sağa yavaş kayma</option>
+      <option value="center">Ortadan sabit kırp</option>
+      <option value="fit">Klibin tamamı ortada</option>
+    </select>
+
     <div class="chk"><input type="checkbox" id="s-sync"> <span>Klibi şarkının o anki saniyesinden oynat</span></div>
     <div class="chk"><input type="checkbox" id="s-demo"> <span>Demo modu (Spotify olmadan örnek şarkılar)</span></div>
 
@@ -232,11 +241,11 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v8';
+const BUILD = 'v9';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
-  nextLead:20, showNextBar:true, clipSync:true, demo:false
+  nextLead:20, showNextBar:true, clipSync:true, clipFrame:'pan', clipPan:60, demo:false
 };
 const TXT = {
   tr:{now:'Şimdi çalıyor', next:'Sıradaki', nextBig:'Sıradaki<br>şarkı', nextK:'Next song', in:'başlıyor', paused:'Müzik duraklatıldı', idle:'Şu an bir şey çalmıyor',
@@ -513,6 +522,18 @@ window.onYouTubeIframeAPIReady = () => {
       onStateChange:e=>{ if (e.data===YT.PlayerState.PLAYING) ytOk=true; if (e.data===YT.PlayerState.ENDED) yt.seekTo(0,true); }
     }});
 };
+/* YouTube may run an ad before the clip. The iframe API has no ad flag, so guess:
+   an ad is short, a music video is roughly as long as the song. While it looks
+   like an ad (or the clip hasn't started), the clip block is skipped. */
+function ytAd(){
+  try{
+    if (!yt || !yt.getPlayerState) return false;
+    const st = yt.getPlayerState(); if (st === -1 || st === 5) return true;  // not started yet
+    const d = yt.getDuration(), want = S.track ? S.track.durationMs/1000 : 0;
+    if (d && want && d < Math.min(75, want*0.5)) return true;   // too short to be the song: ad
+  }catch(e){}
+  return false;
+}
 function loadClip(){
   ytOk = false;
   if (!ytReady || !S.clipId) return;
@@ -570,7 +591,7 @@ function demoTick(){
 function available(type){
   if (type==='cover') return !!S.track;
   if (type==='lyrics') return !!(S.lyrics && S.lyrics.lines.length);
-  if (type==='clip') return isDemo() ? !!S.clipId : !!(S.clipId && ytReady && ytOk !== false && cfg.ytKey);
+  if (type==='clip') return isDemo() ? !!S.clipId : !!(S.clipId && ytReady && ytOk !== false && cfg.ytKey && !ytAd());
   return false;
 }
 function chooseView(){
@@ -583,6 +604,7 @@ function chooseView(){
   const now = performance.now();
   let cur = seq[S.block % seq.length];
   if (now - S.blockStart >= (cur.sec||10)*1000){ S.block = (S.block+1) % seq.length; S.blockStart = now; cur = seq[S.block]; }
+  S.blockSec = cur.sec||10;
   return cur.type;
 }
 function show(view){
@@ -595,9 +617,29 @@ function show(view){
   if (view==='clip'){
     $('demo-clip').style.display = isDemo() ? 'block' : 'none';
     $('ytwrap').style.display = isDemo() ? 'none' : 'block';
-    if (!isDemo()) syncClip();
+    if (!isDemo()){ syncClip(); framePan(S.blockSec||10); }
   }
   if (view==='lyrics') updateLyrics(true);
+}
+/* 16:9 clip on a 9:16 screen: slow camera pan across the frame ('pan'),
+   fixed centre crop ('center') or whole video in the middle ('fit'). */
+let panDir = 1;
+function setX(el, x, sec){
+  const tr = sec ? 'transform '+sec+'s ease-in-out' : 'none';
+  el.style.webkitTransition = sec ? '-webkit-transform '+sec+'s ease-in-out' : 'none'; el.style.transition = tr;
+  el.style.webkitTransform = 'translateX('+x+'px)'; el.style.transform = 'translateX('+x+'px)';
+}
+function framePan(sec){
+  const w = $('ytwrap'), mode = cfg.clipFrame || 'pan';
+  w.classList.toggle('fit', mode==='fit');
+  if (mode !== 'pan'){ setX(w, 0, 0); return; }
+  const hidden = 3414*1.12 - 1080;                       // video width wider than the screen
+  const pct = Math.max(0, Math.min(100, cfg.clipPan == null ? 60 : +cfg.clipPan)) / 100;
+  const amp = hidden/2 * pct;
+  setX(w, panDir*amp, 0);                                // start: left part of the video (panDir 1)
+  void w.offsetWidth;                                    // commit start position before animating
+  setX(w, -panDir*amp, Math.max(2, sec));                // glide to the other side over the block
+  panDir = -panDir;                                      // next time go back the other way
 }
 function fmt(ms){ const s=Math.max(0,Math.round(ms/1000)); return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }
 function sizeTitle(el, text, big, small){ el.textContent = text; el.style.fontSize = (text.length > 26 ? small : text.length > 16 ? Math.round((big+small)/2) : big)+'px'; }
@@ -653,7 +695,7 @@ function seqRow(b){
 function openSettings(){
   $('s-client').value = cfg.clientId; $('s-yt').value = cfg.ytKey; $('s-venue').value = cfg.venue;
   $('s-orient').value = cfg.orientation; $('s-lang').value = cfg.lang; $('s-lead').value = cfg.nextLead;
-  $('s-nextbar').checked = cfg.showNextBar; $('s-sync').checked = cfg.clipSync; $('s-demo').checked = cfg.demo;
+  $('s-nextbar').checked = cfg.showNextBar; $('s-sync').checked = cfg.clipSync; $('s-frame').value = cfg.clipFrame || 'pan'; $('s-demo').checked = cfg.demo;
   $('s-redirect').textContent = REDIRECT;
   $('s-auth').textContent = LS.get('npw:refresh') ? '✓ Spotify bağlı' : (cfg.clientId ? 'Spotify bağlı değil' : 'Client ID girilmedi — şu an demo modunda');
   const box = $('s-seq'); box.innerHTML=''; cfg.sequence.forEach(b => box.appendChild(seqRow(b)));
@@ -663,7 +705,7 @@ function readSettings(){
   return Object.assign({}, cfg, {
     clientId:$('s-client').value.trim(), ytKey:$('s-yt').value.trim(), venue:$('s-venue').value.trim() || DEFAULTS.venue,
     orientation:$('s-orient').value, lang:$('s-lang').value, nextLead:Math.max(0, +$('s-lead').value||0),
-    showNextBar:$('s-nextbar').checked, clipSync:$('s-sync').checked, demo:$('s-demo').checked,
+    showNextBar:$('s-nextbar').checked, clipSync:$('s-sync').checked, clipFrame:$('s-frame').value, demo:$('s-demo').checked,
     sequence:[...$('s-seq').children].map(r=>({type:r.querySelector('select').value, sec:Math.max(3,+r.querySelector('input').value||10)}))
   });
 }
