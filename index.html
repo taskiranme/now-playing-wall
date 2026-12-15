@@ -232,7 +232,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v6';
+const BUILD = 'v7';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -250,6 +250,7 @@ function loadConfig(){
   if (tok && tok !== LS.get('npw:tused')){ // login handed over from another device
     LS.set('npw:refresh', tok); LS.set('npw:expires','0'); LS.set('npw:tused', tok);
   }
+  if (tok && !qp.get('c')) { try{ history.replaceState(null,'',location.pathname); }catch(e){} }
   const q = qp.get('c');
   if (q){
     try{
@@ -677,8 +678,7 @@ $('s-tv').onclick = async () => {
   const rt = LS.get('npw:refresh');
   if (!rt) return toast('Önce bu cihazda Spotify ile bağlan.');
   if (!confirm('Spotify girişi TV linkine taşınacak ve bu cihazın bağlantısı kapanacak. Devam?')) return;
-  const c = readSettings(); c.orientation = 'portrait';
-  const url = REDIRECT + '?c=' + btoa(unescape(encodeURIComponent(JSON.stringify(c)))) + '&t=' + encodeURIComponent(rt);
+  const url = REDIRECT + '?t=' + encodeURIComponent(rt);
   ['npw:access','npw:refresh','npw:expires'].forEach(LS.del);
   try{ await navigator.clipboard.writeText(url); toast('TV linki kopyalandı. Bu cihazın Spotify bağlantısı kapandı.'); }
   catch(e){ prompt('TV linki:', url); }
