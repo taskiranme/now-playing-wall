@@ -323,6 +323,11 @@ async function sp(path){
   const r = await fetch('https://api.spotify.com/v1'+path,{headers:{Authorization:'Bearer '+tok}});
   if (r.status===401){ LS.set('npw:expires','0'); return null; }
   if (r.status===429){ pauseUntil = Date.now() + (+(r.headers.get('Retry-After')||5))*1000; return null; }
+  if (r.status===403){
+    let m=''; try{ m=(await r.clone().json()).error.message }catch(e){}
+    diag('Spotify 403: bu hesap uygulamaya ekli değil ya da uygulama sahibinin Premium\'u yok. '+m); return null;
+  }
+  if (!r.ok && r.status!==204){ diag('Spotify hata '+r.status); return null; }
   return r;
 }
 let pauseUntil = 0;
@@ -356,9 +361,10 @@ async function poll(){
   lastPoll = Date.now();
   const r = await sp('/me/player/currently-playing');
   if (!r) return;
-  if (r.status===204){ S.playing=false; S.track=null; render(); return; }
+  if (r.status===204){ diag('Spotify bağlı ama bu hesapta şu an hiçbir şey çalmıyor.'); S.playing=false; S.track=null; return; }
   const j = await r.json().catch(()=>null); if (!j) return;
   const t = j.currently_playing_type==='track' ? mapTrack(j.item) : null;
+  diag(t ? '' : 'Spotify yanıt verdi ama çalan bir şarkı yok ('+(j.currently_playing_type||'?')+').');
   S.playing = !!j.is_playing; S.progressMs = j.progress_ms||0; S.progressAt = performance.now();
   if (t && (!S.track || t.id !== S.track.id)) { onTrackChange(t); }
   if (t && Date.now() - S.lastQueue > 20000) refreshQueue();
@@ -600,7 +606,7 @@ function render(){
   }
   if (v==='idle'){
     $('idle-clock').textContent = new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
-    $('idle-msg').textContent = T().idle;
+    $('idle-msg').textContent = lastDiag || T().idle;
   }
   $('live').style.visibility = S.playing ? 'visible' : 'hidden';
 }
@@ -662,6 +668,8 @@ addEventListener('keydown', e => {
 });
 let mouseT; addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(mouseT); mouseT = setTimeout(()=>document.body.classList.remove('mouse'), 2500); });
 
+let lastDiag='';
+function diag(m){ if (m===lastDiag) return; lastDiag=m; if (m) toast(m); const el=document.getElementById('idle-msg'); if (el && m) el.dataset.diag=m; }
 let toastT;
 function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display='none', 5000); }
 
