@@ -286,7 +286,7 @@ const LS = {
   set(k,v){ MEM[k] = v; try{ localStorage.setItem(k,v) }catch(e){} },
   del(k){ delete MEM[k]; try{ localStorage.removeItem(k) }catch(e){} }
 };
-const BUILD = 'v15';
+const BUILD = 'v16';
 const DEFAULTS = {
   clientId:'8c3049a3b7c84cf281b0a34207e82c68', ytKey:'AIzaSyDz02JczdFL-S5ieD3Ec2ngFG61A_wZSaU', venue:'FEDERAL BILKENT', orientation:'portrait', lang:'tr',
   sequence:[{type:'clip',sec:10},{type:'lyrics',sec:10},{type:'cover',sec:10}],
@@ -900,7 +900,7 @@ function render(){
   if (S.track){
     const p = progress();
     $('bar').firstElementChild.style.width = (p / S.track.durationMs * 100).toFixed(2) + '%';
-    $('time').textContent = fmt(p) + ' / ' + fmt(S.track.durationMs);
+    $('time').textContent = fmt(p) + ' / ' + fmt(S.track.durationMs) + '  ' + BUILD;   // version visible on the TV
     if (v==='lyrics') updateLyrics();
     if (v==='next') $('next-count').textContent = T().in.toUpperCase() + '  ' + fmt(S.track.durationMs - p);
   }
