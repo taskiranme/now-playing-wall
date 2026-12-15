@@ -5,19 +5,23 @@
   "sequence": [
     {
       "type": "clip",
-      "sec": 10
+      "sec": 15
     },
     {
       "type": "lyrics",
-      "sec": 10
+      "sec": 15
     },
     {
       "type": "cover",
-      "sec": 10
+      "sec": 15
     },
     {
       "type": "lyrics",
-      "sec": 10
+      "sec": 15
+    },
+    {
+      "type": "clip",
+      "sec": 15
     }
   ],
   "nextLead": 20,
