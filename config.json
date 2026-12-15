@@ -5,7 +5,7 @@
   "sequence": [
     {
       "type": "clip",
-      "sec": 15
+      "sec": 10
     },
     {
       "type": "lyrics",
@@ -21,6 +21,10 @@
     },
     {
       "type": "clip",
+      "sec": 10
+    },
+    {
+      "type": "lyrics",
       "sec": 15
     }
   ],
